@@ -7,13 +7,18 @@ import libqtile.config
 import libqtile.layout
 import libqtile.widget
 from libqtile.confreader import Config
-from test.helpers import Retry, close_window
+from test.helpers import READY_FIFO_ENV, close_window, ready_fifo, wait_for_ready
 from test.layouts.layout_utils import assert_focus_path, assert_focused
 
 
 def spawn_cmd(title):
     script = Path(__file__).parent / "scripts" / "window.py"
-    cmd = f"{sys.executable} {script.as_posix()} --name TestWindow {title} normal"
+    # Dropdowns are spawned by qtile itself, so pass the ready fifo via env(1).
+    fifo = ready_fifo(title)
+    cmd = (
+        f"env {READY_FIFO_ENV}={fifo.as_posix()} "
+        f"{sys.executable} {script.as_posix()} --name TestWindow {title} normal"
+    )
     return cmd
 
 
@@ -67,17 +72,17 @@ class ScratchPadBaseConfig(Config):
 scratchpad_config = pytest.mark.parametrize("manager", [ScratchPadBaseConfig], indirect=True)
 
 
-@Retry(ignore_exceptions=(KeyError,))
 def is_spawned(manager, name, scratch_group="SCRATCHPAD"):
-    manager.c.group[scratch_group].dropdown_info(name)["window"]
-    return True
+    info = manager.c.group[scratch_group].dropdown_info(name)
+    if "window" not in info:
+        wait_for_ready(ready_fifo(name))
+        manager.c.sync()
+        info = manager.c.group[scratch_group].dropdown_info(name)
+    assert "window" in info
 
 
-@Retry(ignore_exceptions=(ValueError,))
 def is_killed(manager, name):
-    if "window" not in manager.c.group["SCRATCHPAD"].dropdown_info(name):
-        return True
-    raise ValueError("not yet killed")
+    assert "window" not in manager.c.group["SCRATCHPAD"].dropdown_info(name)
 
 
 @scratchpad_config
