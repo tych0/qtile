@@ -175,7 +175,6 @@ if __name__ == "__main__":
         action="store_true",
         help="Print 'button <n>' to stdout for each mouse press received",
     )
-
     args = parser.parse_args()
 
     title = args.title
@@ -288,9 +287,27 @@ if __name__ == "__main__":
 
         GLib.io_add_watch(sys.stdin.fileno(), GLib.IO_IN | GLib.IO_HUP, on_stdin)
 
+    ready_fifo = os.environ.get("QTILE_TEST_READY_FIFO")
+
+    def signal_ready():
+        fifo_fd = os.open(ready_fifo, os.O_WRONLY)
+        os.write(fifo_fd, b"ready\n")
+        os.close(fifo_fd)
+
     win.connect("destroy", Gtk.main_quit)
     win.connect("key-press-event", on_key_press)
     win.show_all()
+
+    if ready_fifo is not None:
+        # Signal readiness once our create+map request has actually reached
+        # the display server -- not once the window is visually mapped,
+        # since the compositor/WM may legitimately manage this window
+        # without ever mapping it (e.g. an exclusive group immediately
+        # reassigning it to a group that isn't on screen). sync() round-trips
+        # with the server, so by the time it returns the request is not just
+        # sent but already processed there.
+        Gdk.Display.get_default().sync()
+        signal_ready()
 
     Gtk.main()
 
