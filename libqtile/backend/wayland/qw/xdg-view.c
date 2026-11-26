@@ -104,8 +104,10 @@ static void qw_xdg_view_handle_unmap(struct wl_listener *listener, void *data) {
 
     struct qw_xdg_view *xdg_view = wl_container_of(listener, xdg_view, unmap);
     qw_view_cleanup_borders((struct qw_view *)xdg_view);
-    xdg_view->base.server->unmanage_view_cb((struct qw_view *)&xdg_view->base,
-                                            xdg_view->base.server->cb_data);
+    if (xdg_view->base.server->unmanage_view_cb != NULL) {
+        xdg_view->base.server->unmanage_view_cb((struct qw_view *)&xdg_view->base,
+                                                xdg_view->base.server->cb_data);
+    }
     qw_xdg_view_hide(xdg_view);
 
     wl_list_remove(&xdg_view->request_maximize.link);

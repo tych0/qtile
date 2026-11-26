@@ -665,8 +665,10 @@ static void qw_xwayland_view_handle_unmap(struct wl_listener *listener, void *da
     UNUSED(data);
     struct qw_xwayland_view *xwayland_view = wl_container_of(listener, xwayland_view, unmap);
     qw_view_cleanup_borders((struct qw_view *)xwayland_view);
-    xwayland_view->base.server->unmanage_view_cb((struct qw_view *)&xwayland_view->base,
-                                                 xwayland_view->base.server->cb_data);
+    if (xwayland_view->base.server->unmanage_view_cb != NULL) {
+        xwayland_view->base.server->unmanage_view_cb((struct qw_view *)&xwayland_view->base,
+                                                     xwayland_view->base.server->cb_data);
+    }
     qw_xwayland_view_hide(xwayland_view);
 
     wl_list_remove(&xwayland_view->commit.link);
