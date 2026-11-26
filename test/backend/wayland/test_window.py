@@ -2,9 +2,9 @@ import pytest
 
 import libqtile.layout
 from libqtile.backend.wayland._ffi import lib
-from test.backend.wayland.conftest import new_layer_client, new_xdg_client
+from test.backend.wayland.conftest import ClientHandler, new_layer_client, new_xdg_client
 from test.conftest import BareConfig
-from test.helpers import Retry, window_by_name
+from test.helpers import READY_FIFO_ENV, ready_fifo, wait_for_ready, window_by_name
 from test.layouts.test_common import AllLayoutsConfig
 
 try:
@@ -160,24 +160,20 @@ def test_window_opacity_commands(wmanager):
     assert wmanager.c.window.info()["opacity"] == pytest.approx(1.0)
 
 
-@pytest.mark.parametrize(
-    "test_client",
-    [("../../scripts/window.py", ["--print-clicks"])],
-    indirect=True,
-)
-def test_window_receives_click(wmanager, test_client):
-    @Retry(ignore_exceptions=(AssertionError,))
-    def wait_for_window(empty=False):
-        assert (len(wmanager.c.windows()) > 0) is not empty
+def test_window_receives_click(wmanager, monkeypatch):
+    fifo = ready_fifo()
+    monkeypatch.setenv(READY_FIFO_ENV, fifo.as_posix())
+    with ClientHandler("../../scripts/window.py", wmanager, ["--print-clicks"]) as client:
+        wait_for_ready(fifo, client.process)
+        wmanager.c.sync()
+        assert len(wmanager.c.windows()) > 0
 
-    wait_for_window()
+        info = wmanager.c.window.info()
+        x = info["x"] + info["width"] // 2
+        y = info["y"] + info["height"] // 2
 
-    info = wmanager.c.window.info()
-    x = info["x"] + info["width"] // 2
-    y = info["y"] + info["height"] // 2
+        wmanager.backend.fake_motion(x, y)
+        wmanager.backend.fake_button_press(1)
+        wmanager.backend.fake_button_release(1)
 
-    wmanager.backend.fake_motion(x, y)
-    wmanager.backend.fake_button_press(1)
-    wmanager.backend.fake_button_release(1)
-
-    test_client.assert_line("button 1")
+        client.assert_line("button 1")
