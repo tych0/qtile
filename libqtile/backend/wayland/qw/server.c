@@ -66,6 +66,12 @@ static void qw_remove_shortcut_inhibitors(struct qw_server *server);
 // Cleanup routine to destroy the compositor and free resources.
 void qw_server_finalize(struct qw_server *server) {
     // TODO: what else to finalize?
+
+    // Python has already finalized its widgets/layouts by now. Don't call back
+    // into it for the unmaps fired when xwayland and any clients that didn't
+    // exit during graceful_shutdown() are forcibly destroyed below.
+    server->unmanage_view_cb = NULL;
+
     qw_server_destroy_dummy_input_devices(server);
     qw_workspace_manager_finish(server);
 
