@@ -254,7 +254,7 @@ class Qtile(CommandObject):
                 LoopContext(signals),
                 ipc.Server(
                     self._prepare_socket_path(self.socket_path),
-                    self.server.call,
+                    self._ipc_call,
                 ),
             ):
                 await self._stopped_event.wait()
@@ -263,6 +263,20 @@ class Qtile(CommandObject):
         finally:
             self.finalize()
             self.core.remove_listener()
+
+    def _ipc_call(self, req: Any) -> Any:
+        """Handle an IPC command, then flush the backend.
+
+        Every other callback goes through call_soon / call_later, which
+        already flush; IPC was the one dispatch path that didn't, so anything
+        a command left queued (e.g. events for wayland clients, which only go
+        out on wl_display_flush_clients()) sat there until some unrelated
+        callback flushed.
+        """
+        try:
+            return self.server.call(req)
+        finally:
+            self.core.flush()
 
     def stop(self, exitcode: int = 0) -> None:
         hook.fire("shutdown")
