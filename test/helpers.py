@@ -378,6 +378,11 @@ class TestManager:
             env.pop("WAYLAND_DISPLAY", None)
             env.update(self.backend.env)
             proc = subprocess.Popen(args, env=env)
+            # Track the process as soon as it exists, not once its window has
+            # been seen: if waiting for the window fails (e.g. a pytest-timeout),
+            # teardown must still reap it. Otherwise it stays connected to the
+            # shared display and the next test's qtile adopts its window.
+            self.testwindows.append(proc)
 
         def failed():
             if proc.poll() is not None:
@@ -385,7 +390,6 @@ class TestManager:
             return False
 
         self.create_window(spawn, failed=failed)
-        self.testwindows.append(proc)
         return proc
 
     def kill_window(self, proc):
