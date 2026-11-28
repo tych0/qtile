@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+import libqtile
 from libqtile import utils
 
 
@@ -106,6 +107,38 @@ def test_guess_terminal_accepts_a_list_of_preferences(path):
 def test_guess_terminal_falls_back_to_defaults(path):
     Path(path, "kitty").touch(mode=0o777)
     assert utils.guess_terminal(["nutty", "witty", "petty"]) == "kitty"
+
+
+@pytest.fixture
+def foot_and_xterm(path):
+    for term in ("foot", "xterm"):
+        Path(path, term).touch(mode=0o777)
+
+
+def test_guess_terminal_explicit_backend(foot_and_xterm, monkeypatch):
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    assert utils.guess_terminal(backend="wayland") == "foot"
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    assert utils.guess_terminal(backend="x11") == "xterm"
+
+
+def test_guess_terminal_uses_running_backend(foot_and_xterm, monkeypatch):
+    # e.g. the x11 backend nested in a wayland desktop: WAYLAND_DISPLAY is
+    # inherited from the outer session, but foot would open there.
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    monkeypatch.setattr(libqtile.qtile.core, "name", "x11")
+    assert utils.guess_terminal() == "xterm"
+    monkeypatch.setattr(libqtile.qtile.core, "name", "wayland")
+    monkeypatch.delenv("WAYLAND_DISPLAY")
+    assert utils.guess_terminal() == "foot"
+
+
+def test_guess_terminal_falls_back_to_wayland_display(foot_and_xterm, monkeypatch):
+    monkeypatch.setattr(libqtile.qtile.core, "name", None)
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    assert utils.guess_terminal() == "foot"
+    monkeypatch.delenv("WAYLAND_DISPLAY")
+    assert utils.guess_terminal() == "xterm"
 
 
 @pytest.fixture

@@ -4,6 +4,7 @@ RUN dnf install -y \
     cairo-devel \
     cairo-gobject-devel \
     dbus-x11 \
+    foot \
     gcc git make \
     gdb \
     gobject-introspection \

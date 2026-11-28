@@ -22,8 +22,6 @@ from test.layouts.layout_utils import assert_focused
 
 configs_dir = Path(__file__).resolve().parent / "configs"
 
-terminal = guess_terminal()
-
 
 class ManagerConfig(Config):
     auto_fullscreen = True
@@ -404,8 +402,7 @@ def test_spawn_list(manager):
 
 @manager_config
 def test_spawn_in_group(manager, backend_name):
-    if backend_name == "wayland":
-        pytest.skip("TODO: X11 only for now.")
+    terminal = guess_terminal(backend=backend_name)
 
     @Retry(ignore_exceptions=(AssertionError,))
     def wait_for_window(empty=False):

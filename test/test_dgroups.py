@@ -16,18 +16,17 @@ class DGroupsConfig(libqtile.confreader.Config):
     screens = []
 
 
-terminal = libqtile.utils.guess_terminal()
+def dgroups_spawn_config(terminal):
+    class DGroupsSpawnConfig(DGroupsConfig):
+        groups = [
+            libqtile.config.Group("a"),
+            libqtile.config.Group("b", spawn=[terminal]),
+        ]
 
-
-class DGroupsSpawnConfig(DGroupsConfig):
-    groups = [
-        libqtile.config.Group("a"),
-        libqtile.config.Group("b", spawn=[terminal]),
-    ]
+    return DGroupsSpawnConfig
 
 
 dgroups_config = pytest.mark.parametrize("manager", [DGroupsConfig], indirect=True)
-dgroups_spawn_config = pytest.mark.parametrize("manager", [DGroupsSpawnConfig], indirect=True)
 
 
 @dgroups_config
@@ -74,10 +73,9 @@ def test_dgroup_nonpersist(manager):
     assert len(manager.c.get_groups()) == 2
 
 
-@dgroups_spawn_config
-def test_dgroup_spawn_in_group(manager, backend_name):
-    if backend_name == "wayland":
-        pytest.skip("TODO: X11 only for now.")
+def test_dgroup_spawn_in_group(manager_nospawn, backend_name):
+    manager = manager_nospawn
+    manager.start(dgroups_spawn_config(libqtile.utils.guess_terminal(backend=backend_name)))
 
     @Retry(ignore_exceptions=(AssertionError,), tmax=10)
     def wait_for_window():

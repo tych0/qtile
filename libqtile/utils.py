@@ -323,14 +323,31 @@ async def _notify(
         bus.disconnect()
 
 
-def guess_terminal(preference: str | Sequence | None = None) -> str | None:
-    """Try to guess terminal."""
+def guess_terminal(
+    preference: str | Sequence | None = None, backend: str | None = None
+) -> str | None:
+    """Try to guess terminal.
+
+    Wayland-only terminals are preferred when qtile is running on the wayland
+    backend. That is taken from `backend` if given, otherwise from the running
+    qtile (`qtile.core.name`, which is already set when the config is loaded),
+    and only failing both from whether WAYLAND_DISPLAY is set: that can be
+    inherited from an outer session, e.g. when running the x11 backend nested
+    in a wayland desktop.
+    """
+    if backend is None:
+        backend = getattr(libqtile.qtile.core, "name", None)
+    if backend is None:
+        wayland = "WAYLAND_DISPLAY" in os.environ
+    else:
+        wayland = backend == "wayland"
+
     test_terminals = []
     if isinstance(preference, str):
         test_terminals += [preference]
     elif isinstance(preference, Sequence):
         test_terminals += list(preference)
-    if "WAYLAND_DISPLAY" in os.environ:
+    if wayland:
         # Wayland-only terminals
         test_terminals += [
             "foot",
