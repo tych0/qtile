@@ -1,4 +1,7 @@
 import logging
+import os
+import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -421,6 +424,35 @@ def test_spawn_in_group(manager, backend_name):
     manager.c.spawn(terminal, group="b")
     wait_for_window()
     assert manager.c.group["b"].info()["windows"]
+    assert not manager.c.group["a"].info()["windows"]
+    manager.c.group["b"].toscreen()
+    manager.c.window.kill()
+
+
+def test_spawn_in_group_without_qtile_on_path(manager_nospawn, backend_name, monkeypatch):
+    """spawn(group=...) goes via `qtile launch`, which must be qtile's own
+    entry point, not whatever (if anything) `qtile` resolves to on PATH."""
+    if backend_name == "wayland":
+        pytest.skip("TODO: X11 only for now.")
+
+    # Drop every PATH entry that provides a `qtile`; the client below still
+    # needs the rest (e.g. GTK's image loaders run bwrap from PATH).
+    path = [d for d in os.environ["PATH"].split(os.pathsep) if not shutil.which("qtile", path=d)]
+    monkeypatch.setenv("PATH", os.pathsep.join(path))
+    assert shutil.which("qtile") is None
+
+    manager_nospawn.start(ManagerConfig)
+    manager = manager_nospawn
+
+    window = Path(__file__).parent / "scripts" / "window.py"
+    pid = manager.c.spawn([sys.executable, str(window), "spawned"], group="b")
+    assert int(pid) > 0
+
+    @Retry(ignore_exceptions=(AssertionError,))
+    def wait_for_window():
+        assert manager.c.group["b"].info()["windows"] == ["spawned"]
+
+    wait_for_window()
     assert not manager.c.group["a"].info()["windows"]
     manager.c.group["b"].toscreen()
     manager.c.window.kill()

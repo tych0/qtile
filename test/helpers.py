@@ -12,6 +12,7 @@ import logging
 import multiprocessing
 import os
 import select
+import shutil
 import signal
 import subprocess
 import sys
@@ -21,6 +22,7 @@ import traceback
 from abc import ABCMeta, abstractmethod
 from pathlib import Path
 
+import libqtile
 from libqtile import command, config, ipc, layout, pangocffi
 from libqtile.confreader import Config
 from libqtile.core.manager import Qtile
@@ -157,6 +159,27 @@ class TestManager:
         self.testwindows = []
         self.logspipe = None
 
+    @staticmethod
+    def _make_entrypoint(directory):
+        """Write a stand-in for the `qtile` console script.
+
+        qtile re-execs its own entry point (sys.argv[0]) for e.g. `qtile launch`
+        and restarts, but in tests it runs inside a forked pytest process, whose
+        argv[0] is pytest's. Point it at this instead, which runs the libqtile
+        under test with the test suite's interpreter, whatever is on PATH.
+        """
+        path = Path(directory) / "qtile"
+        root = Path(libqtile.__file__).resolve().parent.parent
+        path.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\n"
+            f"sys.path.insert(0, {str(root)!r})\n"
+            "from libqtile.scripts.main import main\n"
+            "sys.exit(main())\n"
+        )
+        path.chmod(0o755)
+        return str(path)
+
     def timeout_handler(self, signum, frame):
         os.kill(self.proc.pid, signal.SIGUSR2)
         subprocess.run(["ps", "awfux"], stdout=sys.stderr)
@@ -173,12 +196,15 @@ class TestManager:
         faulthandler.register(signal.SIGALRM, all_threads=True, chain=True)
         self._sockfile = tempfile.NamedTemporaryFile()
         self.sockfile = self._sockfile.name
+        self._entrypoint_dir = tempfile.mkdtemp()
+        self.entrypoint = self._make_entrypoint(self._entrypoint_dir)
         return self
 
     def __exit__(self, _exc_type, _exc_value, _exc_tb):
         """Clean up resources"""
         self.terminate()
         self._sockfile.close()
+        shutil.rmtree(self._entrypoint_dir, ignore_errors=True)
         if self.logspipe is not None:
             os.close(self.logspipe)
 
@@ -230,6 +256,7 @@ class TestManager:
             try:
                 rpipe.close()
                 os.close(readlogs)
+                sys.argv = [self.entrypoint]
                 os.environ.pop("DISPLAY", None)
                 os.environ.pop("WAYLAND_DISPLAY", None)
                 init_log(self.log_level)

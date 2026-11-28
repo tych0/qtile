@@ -46,7 +46,7 @@ from libqtile.config import (
 )
 from libqtile.config import ScratchPad as ScratchPadConfig
 from libqtile.confreader import Config
-from libqtile.core.lifecycle import lifecycle
+from libqtile.core.lifecycle import lifecycle, qtile_argv
 from libqtile.core.loop import LoopContext
 from libqtile.core.state import QtileState
 from libqtile.dgroups import DGroups
@@ -1472,7 +1472,7 @@ class Qtile(CommandObject):
             try:
                 if group is not None:
                     # As per step 2 (above) we want to launch the process via "qtile launch"
-                    args = ["qtile", "launch", "--fd", f"{child_sock.fileno()}"] + args
+                    args = qtile_argv("launch", "--fd", f"{child_sock.fileno()}", *args)
                 pid = os.posix_spawnp(args[0], args, env, file_actions=file_actions)
                 if group is not None:
                     # Listen for READY message from `qtile launch`
