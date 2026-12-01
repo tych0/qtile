@@ -116,7 +116,6 @@ class Node:
         self.last_accessed = 0
         self.parent = None
         self.restorables = {}
-        hook.subscribe.client_killed(self._clean_restorables)
 
     def __repr__(self):
         info = self.payload or ""
@@ -589,10 +588,6 @@ class Node:
         else:
             self.flip_with(node)
 
-    def _clean_restorables(self, client):
-        with contextlib.suppress(KeyError):
-            del self.root.restorables[client]
-
     def restore(self, node):
         """Restore node.
 
@@ -822,6 +817,7 @@ class Plasma(Layout):
         Layout.__init__(self, **config)
         self.add_defaults(Plasma.defaults)
         self.root = Node(None, *self.default_dimensions)
+        self._subscribed = False
         self._focused = None
         self._add_mode = None
         Node.priority = Priority.BALANCED if self.fair else Priority.FIXED
@@ -926,7 +922,22 @@ class Plasma(Layout):
         clone.root = Node(None, *self.default_dimensions)
         clone.focused = None
         clone.add_mode = None
+        # Only the root node's restorables are used, so subscribe once per
+        # layout instance rather than once per node (which kept every node,
+        # and the window it held, alive forever).
+        hook.subscribe.client_killed(clone._clean_restorables)
+        clone._subscribed = True
         return clone
+
+    def finalize(self) -> None:
+        if self._subscribed:
+            hook.unsubscribe.client_killed(self._clean_restorables)
+            self._subscribed = False
+        Layout.finalize(self)
+
+    def _clean_restorables(self, client):
+        with contextlib.suppress(KeyError):
+            del self.root.restorables[client]
 
     def get_windows(self):
         clients = []

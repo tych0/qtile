@@ -7,6 +7,7 @@ import pytest
 
 import libqtile.bar
 import libqtile.config
+import libqtile.layout
 import libqtile.widget
 from test.helpers import BareConfig
 
@@ -162,4 +163,26 @@ def test_reconfigure_screens_hook_subscriptions(manager):
     hooks = hook_count(manager)
     for _ in range(RECONFIGURES):
         manager.c.reconfigure_screens()
+    assert hook_count(manager) == hooks
+
+
+class PlasmaConfig(BareConfig):
+    layouts = [libqtile.layout.Plasma()]
+
+
+PLASMA_NODES = (
+    "(lambda gc, Node: (gc.collect(), len([o for o in gc.get_objects()"
+    " if isinstance(o, Node)]))[1])"
+    "(__import__('gc'), __import__('libqtile.layout.plasma').layout.plasma.Node)"
+)
+
+
+@pytest.mark.parametrize("manager", [PlasmaConfig], indirect=True)
+def test_plasma_releases_nodes(manager):
+    manager.kill_window(manager.test_window("warmup"))
+    nodes = int(manager.c.eval(PLASMA_NODES))
+    hooks = hook_count(manager)
+    for i in range(RECONFIGURES):
+        manager.kill_window(manager.test_window(f"w{i}"))
+    assert int(manager.c.eval(PLASMA_NODES)) == nodes
     assert hook_count(manager) == hooks
