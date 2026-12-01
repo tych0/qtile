@@ -146,6 +146,7 @@ class _Widget(CommandObject, configurable.Configurable):
         self._futures: list[asyncio.Handle] = []
         self._mirrors: set[_Widget] = set()
         self.finalized = False
+        self._resume_subscribed = False
 
     @property
     def length(self):
@@ -227,6 +228,7 @@ class _Widget(CommandObject, configurable.Configurable):
             self._futures.extend([timer, async_timer])
             if hasattr(self, "force_update"):
                 hook.subscribe.resume(self.force_update)
+                self._resume_subscribed = True
 
     async def _config_async(self):
         """
@@ -241,6 +243,10 @@ class _Widget(CommandObject, configurable.Configurable):
     def finalize(self):
         for future in self._futures:
             future.cancel()
+        self._futures.clear()
+        if self._resume_subscribed:
+            hook.unsubscribe.resume(self.force_update)
+            self._resume_subscribed = False
         if hasattr(self, "layout") and self.layout:
             self.layout.finalize()
             self.layout = None

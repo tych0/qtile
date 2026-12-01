@@ -172,6 +172,7 @@ class Bar(Gap, configurable.Configurable, CommandObject):
         self.window: Internal | None = None
         self.drawer: Drawer
         self._configured = False
+        self._hooks_subscribed = False
         self._draw_queued = False
         self.future: asyncio.Handle | None = None
 
@@ -300,6 +301,10 @@ class Bar(Gap, configurable.Configurable, CommandObject):
             for i in self.widgets:
                 if not self._configure_widget(i):
                     crashed_widgets.add(i)
+                elif not qtile.is_widget_registered(i):
+                    # The widget was unregistered when this bar was finalized
+                    # (e.g. its screen went away) and is now being re-used.
+                    qtile.register_widget(i)
         else:
             for idx, i in enumerate(self.widgets):
                 # Create a mirror if this widget is already configured but isn't a Mirror
@@ -324,6 +329,7 @@ class Bar(Gap, configurable.Configurable, CommandObject):
 
         hook.subscribe.setgroup(self.set_layer)
         hook.subscribe.startup_complete(self.set_layer)
+        self._hooks_subscribed = True
 
         self._remove_crashed_widgets(crashed_widgets)
         self.draw()
@@ -402,9 +408,18 @@ class Bar(Gap, configurable.Configurable, CommandObject):
     def finalize(self) -> None:
         if self.future:
             self.future.cancel()
+        if self._hooks_subscribed:
+            hook.unsubscribe.setgroup(self.set_layer)
+            hook.unsubscribe.startup_complete(self.set_layer)
+            self._hooks_subscribed = False
         for widget in self.widgets:
             if not widget.finalized:
                 widget.finalize()
+            # Don't keep finalized widgets reachable via qtile.widgets_map, or
+            # they accumulate there (renamed foo_1, foo_2, ...) each time
+            # generate_screens replaces the bars.
+            if self.qtile is not None:
+                self.qtile.unregister_widget(widget)
         if hasattr(self, "drawer"):
             self.drawer.finalize()
             del self.drawer

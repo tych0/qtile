@@ -759,6 +759,15 @@ class Qtile(CommandObject):
 
         self.widgets_map[name] = w
 
+    def unregister_widget(self, w: _Widget) -> None:
+        """Remove a bar widget from qtile.widgets_map, if it is registered."""
+        for name, widget in list(self.widgets_map.items()):
+            if widget is w:
+                del self.widgets_map[name]
+
+    def is_widget_registered(self, w: _Widget) -> bool:
+        return any(widget is w for widget in self.widgets_map.values())
+
     @property
     def current_layout(self) -> Layout:
         return self.current_group.layout

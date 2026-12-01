@@ -52,6 +52,7 @@ WIDGET_DRAWERS = "str(sorted(id(w.drawer) for w in self.widgets_map.values()))"
 @pytest.mark.parametrize("manager", [WidgetsConfig], indirect=True)
 def test_reconfigure_screens_reuses_widget_drawers(manager):
     drawers = manager.c.eval(WIDGET_DRAWERS)
+    assert len(manager.c.list_widgets()) == 3
     for _ in range(RECONFIGURES):
         manager.c.reconfigure_screens()
     assert manager.c.eval(WIDGET_DRAWERS) == drawers
@@ -103,3 +104,44 @@ def test_internal_window_resize(manager_nospawn, backend_name):
     # Allow some slack for allocator noise, but much less than one leaked
     # buffer per resize (~40MB here).
     assert after - before < 8 * 1024
+
+
+HOOK_COUNT = "sum([len(f) for r in hook.subscriptions.values() for f in r.values()])"
+# Collect first so we only count drawers that are still reachable.
+LIVE_DRAWERS = (
+    "(lambda gc, Drawer: (gc.collect(), len([o for o in gc.get_objects()"
+    " if isinstance(o, Drawer)]))[1])"
+    "(__import__('gc'), __import__('libqtile.backend.base.drawer').backend.base.drawer.Drawer)"
+)
+
+
+def hook_count(manager):
+    # self.eval() runs in libqtile.core.manager's namespace, which has `hook`
+    return int(manager.c.eval(HOOK_COUNT))
+
+
+class GeneratedScreensConfig(BareConfig):
+    screens = []
+
+    @staticmethod
+    def generate_screens(outputs):
+        return [
+            bar_screen(
+                libqtile.widget.TextBox("one"),
+                libqtile.widget.Clock(),
+                libqtile.widget.Spacer(),
+            )
+            for _ in outputs
+        ]
+
+
+@pytest.mark.parametrize("manager", [GeneratedScreensConfig], indirect=True)
+def test_generate_screens_replaces_widgets(manager):
+    widgets = sorted(manager.c.list_widgets())
+    hooks = hook_count(manager)
+    drawers = int(manager.c.eval(LIVE_DRAWERS))
+    for _ in range(RECONFIGURES):
+        manager.c.reconfigure_screens()
+    assert sorted(manager.c.list_widgets()) == widgets
+    assert hook_count(manager) == hooks
+    assert int(manager.c.eval(LIVE_DRAWERS)) == drawers
