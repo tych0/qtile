@@ -344,7 +344,8 @@ void qw_output_paint_wallpaper(struct qw_output *output, cairo_surface_t *source
     int stride = cairo_image_surface_get_stride(wallpaper_surface);
 
     // Create wlr_buffer from scaled surface data
-    struct wlr_buffer *buffer = cairo_buffer_create(o_width, o_height, stride, data);
+    struct wlr_buffer *buffer =
+        cairo_buffer_create(wallpaper_surface, o_width, o_height, stride, data);
     if (buffer == NULL) {
         wlr_log(WLR_ERROR, "Failed to create wlr_buffer from scaled surface");
         cairo_surface_destroy(wallpaper_surface);

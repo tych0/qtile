@@ -73,3 +73,33 @@ def test_reconfigure_screens_x11_pixmaps(manager, backend_name):
 
     for kind in ("PIXMAP", "GC"):
         assert after.get(kind, 0) == before.get(kind, 0), kind
+
+
+VM_DATA_KB = (
+    "int([line for line in open('/proc/self/status') if line.startswith('VmData')][0].split()[1])"
+)
+
+
+def test_internal_window_resize(manager_nospawn, backend_name):
+    if backend_name != "wayland":
+        pytest.skip("Wayland only")
+    manager_nospawn.start(BareConfig)
+    c = manager_nospawn.c
+
+    # Each resize reallocates the window's image buffer; 1000x500 ARGB is
+    # ~2MB, so leaking the old one every time would be easy to spot.
+    def resize_many():
+        for i in range(RECONFIGURES * 2):
+            c.eval(f"self._leak_test_win.place(0, 0, {1000 + i % 2}, 500, 0, None)")
+
+    c.eval("self._leak_test_win = self.core.create_internal(0, 0, 100, 100)")
+    c.eval("self._leak_test_win.unhide()")
+    resize_many()
+    before = int(c.eval(VM_DATA_KB))
+    resize_many()
+    after = int(c.eval(VM_DATA_KB))
+    c.eval("self._leak_test_win.kill()")
+
+    # Allow some slack for allocator noise, but much less than one leaked
+    # buffer per resize (~40MB here).
+    assert after - before < 8 * 1024

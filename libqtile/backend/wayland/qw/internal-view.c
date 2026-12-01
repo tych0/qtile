@@ -9,14 +9,19 @@
 #include <wlr/util/log.h>
 
 // Create or recreate the internal view's buffer and associated Cairo surface
-// If init is false, drop the old buffer before creating a new one
+// If init is false, drop the old buffer and surface before creating new ones
 //
 // We scale the cairo surface (wayland/drawer.py) and buffer by its output (display) scale - since
 // cairo largely uses vector drawing primitives, this produces a sharper result than letting wayland
 // upscale for us. We need to set the destination size for wayland to correctly scale the buffer
 static void qw_internal_view_buffer_new(struct qw_internal_view *view, bool init) {
     if (!init) {
+        // The old buffer holds its own reference to the old surface, so the
+        // pixel data stays valid for as long as the scene still uses it
         wlr_buffer_drop(view->buffer);
+        view->buffer = NULL;
+        cairo_surface_destroy(view->image_surface);
+        view->image_surface = NULL;
     }
 
     int scaled_width = (int)(view->base.width * view->scale);
@@ -30,7 +35,8 @@ static void qw_internal_view_buffer_new(struct qw_internal_view *view, bool init
     size_t stride = cairo_image_surface_get_stride(view->image_surface);
 
     // Create a wlr_buffer backed by the Cairo surface's pixel data
-    view->buffer = cairo_buffer_create(scaled_width, scaled_height, stride, data);
+    view->buffer =
+        cairo_buffer_create(view->image_surface, scaled_width, scaled_height, stride, data);
 
     if (!view->buffer) {
         wlr_log(WLR_ERROR, "failed allocating wlr_buffer for internal view");

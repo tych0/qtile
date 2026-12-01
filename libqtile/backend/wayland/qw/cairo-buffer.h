@@ -6,11 +6,14 @@
 
 /* Creates a wlroots buffer backed by Cairo pixel data.
  * Parameters:
+ * - surface: the image surface that owns data; the buffer holds a reference
+ *   to it until the buffer is destroyed, so data stays valid
  * - width, height: dimensions of the buffer
  * - stride: number of bytes per row in data
- * - data: pointer to the pixel data (must remain valid while buffer exists)
+ * - data: pointer to the pixel data, within surface
  * Returns a pointer to the base wlr_buffer interface. */
-struct wlr_buffer *cairo_buffer_create(int width, int height, size_t stride, void *data);
+struct wlr_buffer *cairo_buffer_create(cairo_surface_t *surface, int width, int height,
+                                       size_t stride, void *data);
 
 struct wlr_buffer *cairo_buffer_from_surface_region(cairo_surface_t *surface, int x, int y,
                                                     int width, int height);

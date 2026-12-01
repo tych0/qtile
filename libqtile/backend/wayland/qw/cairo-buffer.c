@@ -7,13 +7,18 @@
 
 struct cairo_buffer {
     struct wlr_buffer base;
+    // Reference to the surface that owns the pixel data, so it can't be
+    // freed while wlroots may still read from this buffer
+    cairo_surface_t *surface;
     void *data;
     size_t stride;
 };
 
-// Called when the buffer is destroyed, frees our cairo_buffer wrapper
+// Called when the buffer is destroyed, frees our cairo_buffer wrapper and
+// drops its reference to the backing surface
 static void handle_destroy(struct wlr_buffer *wlr_buffer) {
     struct cairo_buffer *buffer = wl_container_of(wlr_buffer, buffer, base);
+    cairo_surface_destroy(buffer->surface);
     free(buffer);
 }
 
@@ -43,15 +48,18 @@ static const struct wlr_buffer_impl cairo_buffer_impl = {
     .end_data_ptr_access = handle_end_data_ptr_access,
 };
 
-// Create a new cairo_buffer wrapping given pixel data and stride
-// Returns a pointer to the base wlroots buffer interface
-struct wlr_buffer *cairo_buffer_create(int width, int height, size_t stride, void *data) {
+// Create a new cairo_buffer wrapping given pixel data and stride, which must
+// belong to surface. The buffer holds a reference to surface until it is
+// destroyed. Returns a pointer to the base wlroots buffer interface
+struct wlr_buffer *cairo_buffer_create(cairo_surface_t *surface, int width, int height,
+                                       size_t stride, void *data) {
     struct cairo_buffer *cairo_buffer = calloc(1, sizeof(struct cairo_buffer));
     if (cairo_buffer == NULL) {
         return NULL;
     }
 
     wlr_buffer_init(&cairo_buffer->base, &cairo_buffer_impl, width, height);
+    cairo_buffer->surface = cairo_surface_reference(surface);
     cairo_buffer->data = data;
     cairo_buffer->stride = stride;
     return &cairo_buffer->base;
@@ -81,7 +89,7 @@ struct wlr_buffer *cairo_buffer_from_surface_region(cairo_surface_t *surface, in
     // Compute offset pointer for the subregion
     unsigned char *sub_data = data + y * stride + x * 4;
 
-    return cairo_buffer_create(width, height, stride, sub_data);
+    return cairo_buffer_create(surface, width, height, stride, sub_data);
 }
 
 // Given a surface, slice it into 4 fixed regions and create scene buffers
