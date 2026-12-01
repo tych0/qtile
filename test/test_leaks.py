@@ -145,3 +145,21 @@ def test_generate_screens_replaces_widgets(manager):
     assert sorted(manager.c.list_widgets()) == widgets
     assert hook_count(manager) == hooks
     assert int(manager.c.eval(LIVE_DRAWERS)) == drawers
+
+
+class ClosureHooksConfig(BareConfig):
+    screens = [
+        bar_screen(
+            libqtile.widget.Prompt(),
+            libqtile.widget.Chord(),
+            libqtile.widget.Clipboard(),
+        )
+    ]
+
+
+@pytest.mark.parametrize("manager", [ClosureHooksConfig], indirect=True)
+def test_reconfigure_screens_hook_subscriptions(manager):
+    hooks = hook_count(manager)
+    for _ in range(RECONFIGURES):
+        manager.c.reconfigure_screens()
+    assert hook_count(manager) == hooks

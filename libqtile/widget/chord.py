@@ -32,22 +32,29 @@ class Chord(base._TextBox):
         self._setup_hooks()
 
     def _setup_hooks(self):
-        def hook_enter_chord(chord_name):
-            if chord_name is True:
-                self.text = ""
-                self.reset_colours()
-                return
-
-            self.text = self.name_transform(chord_name)
-            if chord_name in self.chords_colors:
-                self.background, self.layout.colour = self.chords_colors.get(chord_name)
-            else:
-                self.reset_colours()
-
-            self.bar.draw()
-
-        hook.subscribe.enter_chord(hook_enter_chord)
+        # Bound methods, so that re-running this on every _configure() (e.g.
+        # each time screens are reconfigured) doesn't add more subscriptions.
+        hook.subscribe.enter_chord(self._hook_enter_chord)
         hook.subscribe.leave_chord(self.clear)
+
+    def finalize(self):
+        hook.unsubscribe.enter_chord(self._hook_enter_chord)
+        hook.unsubscribe.leave_chord(self.clear)
+        base._TextBox.finalize(self)
+
+    def _hook_enter_chord(self, chord_name):
+        if chord_name is True:
+            self.text = ""
+            self.reset_colours()
+            return
+
+        self.text = self.name_transform(chord_name)
+        if chord_name in self.chords_colors:
+            self.background, self.layout.colour = self.chords_colors.get(chord_name)
+        else:
+            self.reset_colours()
+
+        self.bar.draw()
 
     def reset_colours(self):
         self.background = self.default_background

@@ -405,16 +405,10 @@ class Prompt(base._TextBox):
         self.markup = True
         base._TextBox._configure(self, qtile, bar)
 
-        def f(win):
-            if self.active and not win == self.bar.window:
-                self._unfocus()
-
-        def prevent_focus_steal(group, win):
-            if self.active:
-                win.can_steal_focus = False
-
-        hook.subscribe.group_window_add(prevent_focus_steal)
-        hook.subscribe.client_focus(f)
+        # Bound methods, so that re-running _configure() (e.g. each time
+        # screens are reconfigured) doesn't add more subscriptions.
+        hook.subscribe.group_window_add(self._prevent_focus_steal)
+        hook.subscribe.client_focus(self._on_client_focus)
 
         # Define key handlers (action to do when a specific key is hit)
         keyhandlers = {
@@ -598,6 +592,19 @@ class Prompt(base._TextBox):
         # No LookupString in XCB... oh, the shame! Unicode users beware!
         self._history_to_input()
         self._insert_before_cursor(self.key)
+
+    def finalize(self):
+        hook.unsubscribe.group_window_add(self._prevent_focus_steal)
+        hook.unsubscribe.client_focus(self._on_client_focus)
+        base._TextBox.finalize(self)
+
+    def _on_client_focus(self, win):
+        if self.active and not win == self.bar.window:
+            self._unfocus()
+
+    def _prevent_focus_steal(self, group, win):
+        if self.active:
+            win.can_steal_focus = False
 
     def _unfocus(self):
         # Remove focus from the widget

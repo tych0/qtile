@@ -56,41 +56,48 @@ class Clipboard(base._TextBox):
                     return True
 
     def setup_hooks(self):
-        def hook_change(name, selection):
-            if name != self.selection:
-                return
+        # Bound methods, so that re-running this on every _configure() (e.g.
+        # each time screens are reconfigured) doesn't add more subscriptions.
+        hook.subscribe.selection_notify(self._hook_notify)
+        hook.subscribe.selection_change(self._hook_change)
 
-            if self.is_blacklisted(selection["owner"]):
-                text = self.blacklist_text
-            else:
-                text = selection["selection"].replace("\n", " ")
+    def finalize(self):
+        hook.unsubscribe.selection_notify(self._hook_notify)
+        hook.unsubscribe.selection_change(self._hook_change)
+        base._TextBox.finalize(self)
 
-                text = text.strip()
-                if self.max_width is not None and len(text) > self.max_width:
-                    text = text[: self.max_width] + "..."
+    def _hook_change(self, name, selection):
+        if name != self.selection:
+            return
 
-            self.text = pangocffi.markup_escape_text(text)
+        if self.is_blacklisted(selection["owner"]):
+            text = self.blacklist_text
+        else:
+            text = selection["selection"].replace("\n", " ")
 
-            if self.timeout_id:
-                self.timeout_id.cancel()
-                self.timeout_id = None
+            text = text.strip()
+            if self.max_width is not None and len(text) > self.max_width:
+                text = text[: self.max_width] + "..."
 
-            if self.timeout:
-                self.timeout_id = self.timeout_add(self.timeout, self.clear)
-            self.bar.draw()
+        self.text = pangocffi.markup_escape_text(text)
 
-        def hook_notify(name, selection):
-            if name != self.selection:
-                return
+        if self.timeout_id:
+            self.timeout_id.cancel()
+            self.timeout_id = None
 
-            if self.timeout_id:
-                self.timeout_id.cancel()
-                self.timeout_id = None
+        if self.timeout:
+            self.timeout_id = self.timeout_add(self.timeout, self.clear)
+        self.bar.draw()
 
-            # only clear if don't change don't apply in .5 seconds
-            if self.timeout:
-                self.timeout_id = self.timeout_add(self.timeout, self.clear)
-            self.bar.draw()
+    def _hook_notify(self, name, selection):
+        if name != self.selection:
+            return
 
-        hook.subscribe.selection_notify(hook_notify)
-        hook.subscribe.selection_change(hook_change)
+        if self.timeout_id:
+            self.timeout_id.cancel()
+            self.timeout_id = None
+
+        # only clear if don't change don't apply in .5 seconds
+        if self.timeout:
+            self.timeout_id = self.timeout_add(self.timeout, self.clear)
+        self.bar.draw()
