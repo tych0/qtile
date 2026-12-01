@@ -198,7 +198,21 @@ class _Widget(CommandObject, configurable.Configurable):
 
         self.qtile = qtile
         self.bar = bar
-        self.drawer = bar.window.create_drawer(self.bar.width, self.bar.height)
+
+        # _configure() runs again for every widget each time screens are
+        # reconfigured. If we still have a live drawer for this bar's window,
+        # resize and reuse it: dropping it would leak its backend resources
+        # (e.g. the X11 drawer's server-side pixmap and GC, which are not
+        # released by garbage collection), and anything created against it
+        # (e.g. text layouts) would be left drawing to an orphaned drawer.
+        drawer = getattr(self, "drawer", None)
+        if drawer is not None and not self.finalized and drawer._win is bar.window:
+            drawer.width = self.bar.width
+            drawer.height = self.bar.height
+        else:
+            if drawer is not None and not self.finalized:
+                drawer.finalize()
+            self.drawer = bar.window.create_drawer(self.bar.width, self.bar.height)
 
         # Clear this flag as widget may be restarted (e.g. if screen removed and re-added)
         self.finalized = False
