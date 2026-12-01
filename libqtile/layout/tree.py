@@ -355,6 +355,7 @@ class TreeTab(Layout):
         self._panel = None
         self._drawer = None
         self._layout = None
+        self._hooks_subscribed = False
         self._tree = Root(self.sections)
         self._nodes = {}
 
@@ -362,6 +363,8 @@ class TreeTab(Layout):
         c = Layout.clone(self, group)
         c._focused = None
         c._panel = None
+        c._drawer = None
+        c._hooks_subscribed = False
         c._tree = Root(self.sections)
         return c
 
@@ -431,6 +434,7 @@ class TreeTab(Layout):
         self._panel.process_button_click = self.process_button_click
         hook.subscribe.client_name_updated(self.draw_panel)
         hook.subscribe.focus_change(self.draw_panel)
+        self._hooks_subscribed = True
 
     def draw_panel(self, *args):
         if not self._panel:
@@ -454,11 +458,17 @@ class TreeTab(Layout):
             client.hide()
 
     def finalize(self) -> None:
+        if self._hooks_subscribed:
+            hook.unsubscribe.client_name_updated(self.draw_panel)
+            hook.unsubscribe.focus_change(self.draw_panel)
+            self._hooks_subscribed = False
         if self._panel:
             self._panel.kill()
+            self._panel = None
         Layout.finalize(self)
         if self._drawer is not None:
             self._drawer.finalize()
+            self._drawer = None
 
     def get_windows(self):
         clients = []

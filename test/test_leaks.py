@@ -186,3 +186,24 @@ def test_plasma_releases_nodes(manager):
         manager.kill_window(manager.test_window(f"w{i}"))
     assert int(manager.c.eval(PLASMA_NODES)) == nodes
     assert hook_count(manager) == hooks
+
+
+class TreeTabConfig(BareConfig):
+    layouts = [libqtile.layout.TreeTab()]
+
+
+@pytest.mark.parametrize("manager", [TreeTabConfig], indirect=True)
+def test_delete_group_finalizes_layouts(manager):
+    def cycle(name):
+        manager.c.addgroup(name)
+        manager.c.group[name].toscreen()
+        manager.c.group["a"].toscreen()
+        manager.c.delgroup(name)
+
+    cycle("warmup")
+    hooks = hook_count(manager)
+    windows = len(manager.c.internal_windows())
+    for i in range(RECONFIGURES):
+        cycle(f"tmp{i}")
+    assert hook_count(manager) == hooks
+    assert len(manager.c.internal_windows()) == windows

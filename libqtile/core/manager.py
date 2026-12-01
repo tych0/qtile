@@ -724,6 +724,14 @@ class Qtile(CommandObject):
             self.groups.remove(group)
             del self.groups_map[name]
 
+            # The group's layout clones are never used again, so release
+            # whatever they hold (hooks, internal windows, drawers).
+            for layout in group.layouts:
+                try:
+                    layout.finalize()
+                except Exception:
+                    logger.exception("exception finalizing layout of deleted group %s", name)
+
             hook.fire("delgroup", name)
             hook.fire("changegroup")
 
