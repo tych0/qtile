@@ -100,6 +100,8 @@ pango_ffi.cdef(
     // https://developer.gnome.org/pango/stable/pango-Fonts.html#PangoFontDescription
     PangoFontDescription *pango_font_description_new (void);
     void pango_font_description_free (PangoFontDescription *desc);
+    PangoFontDescription *
+    pango_font_description_copy (const PangoFontDescription *desc);
 
     PangoFontDescription *
     pango_font_description_from_string (const char *str);

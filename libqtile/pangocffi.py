@@ -55,8 +55,19 @@ class PangoLayout:
         pango.pango_layout_set_font_description(self._pointer, desc._pointer)
 
     def get_font_description(self):
+        """Return a copy of the layout's font description.
+
+        The layout owns the description it returns, and
+        pango_layout_set_font_description() ignores being handed that same
+        pointer back, so modifying it in place would neither be owned by the
+        caller nor invalidate the layout's cached size. Callers should
+        modify the copy and pass it to set_font_description().
+        """
         descr = pango.pango_layout_get_font_description(self._pointer)
-        return FontDescription(descr)
+        if descr == ffi.NULL:
+            return FontDescription()
+        descr = pango.pango_font_description_copy(descr)
+        return FontDescription(ffi.gc(descr, pango.pango_font_description_free))
 
     def set_alignment(self, alignment):
         pango.pango_layout_set_alignment(self._pointer, alignment)
