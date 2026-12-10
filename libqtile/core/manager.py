@@ -223,13 +223,19 @@ class Qtile(CommandObject):
         return socket_path
 
     def loop(self) -> None:
-        asyncio.run(self.async_loop(), loop_factory=lambda: libqtile.event_loop)
+        """Run the event loop, then finalize the Qtile instance.
+
+        Finalization happens only once asyncio.run() has closed the loop, which
+        discards any still-queued call_soon()/call_later() callbacks, so none
+        of them can run against objects finalize() has torn down.
+        """
+        try:
+            asyncio.run(self.async_loop(), loop_factory=lambda: libqtile.event_loop)
+        finally:
+            self.finalize()
 
     async def async_loop(self) -> None:
-        """Run the event loop
-
-        Finalizes the Qtile instance on exit.
-        """
+        """Run the event loop"""
         self._eventloop = asyncio.get_running_loop()
         self.core.qtile = self
         self.load_config(initial=True)
@@ -262,7 +268,6 @@ class Qtile(CommandObject):
                 if lifecycle.behavior != lifecycle.behavior.RESTART:
                     await self.graceful_shutdown()
         finally:
-            self.finalize()
             self.core.remove_listener()
 
     def stop(self, exitcode: int = 0) -> None:
@@ -357,22 +362,29 @@ class Qtile(CommandObject):
         Finalize objects that are instantiated within the config file. In addition to
         shutdown, these are finalized and then regenerated when reloading the config.
         """
-        try:
-            for widget in self.widgets_map.values():
-                if not widget.finalized:
+        # Finalize each object separately, so one failure doesn't leave the rest
+        # (e.g. bars with their drawers) unfinalized.
+        for widget in self.widgets_map.values():
+            if not widget.finalized:
+                try:
                     widget.finalize()
-            self.widgets_map.clear()
+                except Exception:
+                    logger.exception("exception finalizing widget %s", widget.name)
+        self.widgets_map.clear()
 
-            # For layouts we need to finalize each clone of a layout in each group
-            for group in self.groups:
-                for layout in group.layouts:
+        # For layouts we need to finalize each clone of a layout in each group
+        for group in self.groups:
+            for layout in group.layouts:
+                try:
                     layout.finalize()
+                except Exception:
+                    logger.exception("exception finalizing layout %s", layout.name)
 
-            for screen in self.screens:
+        for screen in self.screens:
+            try:
                 screen.finalize_gaps()
-
-        except:  # noqa: E722
-            logger.exception("exception during finalize")
+            except Exception:
+                logger.exception("exception finalizing screen gaps")
         hook.clear()
 
     def finalize(self) -> None:
