@@ -339,11 +339,16 @@ class TestManager:
 
             self.testwindows.remove(proc)
 
-    def create_window(self, create, failed=None):
+    def create_window(self, create, failed=None, managed=True):
         """
         Uses the function `create` to create a window.
 
         Waits until qtile actually maps the window and then returns.
+
+        Pass `managed=False` for surfaces qtile maps but doesn't manage as
+        windows (e.g. wayland layer-shell surfaces): there is no window to wait
+        for, so this only checks no window was added, and the caller has to
+        wait for the surface itself.
         """
         client = self.c
         start = len(client.windows())
@@ -356,9 +361,14 @@ class TestManager:
                     return True
             raise RuntimeError("window has not appeared yet")
 
+        if not managed:
+            self.c.sync()
+            assert len(client.windows()) == start, "unmanaged surface became a window"
+            return True
+
         return success()
 
-    def _spawn_window(self, *args):
+    def _spawn_window(self, *args, managed=True):
         """Starts a program which opens a window
 
         Spawns a new subprocess for a command that opens a window, given by the
@@ -385,7 +395,7 @@ class TestManager:
                 return True
             return False
 
-        self.create_window(spawn, failed=failed)
+        self.create_window(spawn, failed=failed, managed=managed)
         return proc
 
     def kill_window(self, proc):
@@ -418,6 +428,7 @@ class TestManager:
         urgent=False,
         export_sni=False,
         print_clicks=False,
+        managed=True,
     ):
         """
         Create a simple window in X or Wayland. If `floating` is True then the wmclass
@@ -430,6 +441,9 @@ class TestManager:
 
         Windows created with this method must have their process killed explicitly, no
         matter what type they are.
+
+        Pass `managed=False` if qtile is expected to map the surface without managing
+        it as a window (see `create_window`).
         """
         os.environ.pop("GDK_BACKEND", None)
         python = sys.executable
@@ -447,10 +461,10 @@ class TestManager:
             args.append("--export-sni-interface")
         if print_clicks:
             args.append("--print-clicks")
-        return self._spawn_window(*args)
+        return self._spawn_window(*args, managed=managed)
 
-    def test_notification(self, name="notification"):
-        return self.test_window(name, wm_type="notification")
+    def test_notification(self, name="notification", managed=True):
+        return self.test_window(name, wm_type="notification", managed=managed)
 
     def groupconsistency(self):
         groups = self.c.get_groups()

@@ -8,6 +8,7 @@ RUN dnf install -y \
     gdb \
     gobject-introspection \
     gtk3 \
+    gtk-layer-shell \
     ImageMagick \
     libasan \
     libnotify \
