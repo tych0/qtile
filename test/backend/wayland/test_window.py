@@ -11,6 +11,7 @@ import pytest
 import libqtile.layout
 from libqtile.backend.wayland._ffi import lib
 from test.backend.wayland.conftest import new_layer_client, new_xdg_client
+from test.backend.wayland.helpers import count_node_types, find_layer
 from test.conftest import BareConfig
 from test.helpers import window_by_name
 from test.layouts.test_common import AllLayoutsConfig
@@ -83,11 +84,23 @@ def test_info(wmanager):
     assert wmanager.c.window[wid].info()["shell"] == "XDG"
     wmanager.kill_window(pid)
 
-    # Static window via layer shell
-    pid = new_layer_client(wmanager)
-    wid = wmanager.c.windows()[0]["id"]
-    assert wmanager.c.window[wid].info()["shell"] == "layer"
-    wmanager.kill_window(pid)
+    # Layer shell surfaces (GtkLayerShell puts them in the top layer) are mapped
+    # into the scene but aren't managed as windows, so they have no window info.
+    def top_layer_buffers():
+        stack = find_layer(wmanager.c.core.stacking_info(), "LAYER_TOP")
+        assert stack
+        return count_node_types(stack).get("buffer", 0)
+
+    assert top_layer_buffers() == 0
+    proc = new_layer_client(wmanager)
+    assert wmanager.c.windows() == []
+    assert top_layer_buffers() == 1
+
+    proc.terminate()
+    proc.wait()
+    wmanager.testwindows.remove(proc)
+    wmanager.c.sync()
+    assert top_layer_buffers() == 0
 
 
 class FloatsKeptAboveConfig(LayersConfig):

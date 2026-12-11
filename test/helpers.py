@@ -347,10 +347,14 @@ class TestManager:
 
             self.testwindows.remove(proc)
 
-    def create_window(self, create, wait_ready=None):
+    def create_window(self, create, wait_ready=None, managed=True):
         """
         Uses the function `create` to create a window, then waits for qtile to
         see it and returns.
+
+        Pass `managed=False` for surfaces qtile maps but doesn't manage as
+        windows (e.g. wayland layer-shell surfaces): then this only waits for
+        the surface to be ready and checks no window was added.
 
         If `create` only issues requests over a display-server connection the
         caller already owns (e.g. a raw xcffib window), qtile's own `sync()`
@@ -369,9 +373,12 @@ class TestManager:
             wait_ready()
 
         self.c.sync()
-        assert len(client.windows()) > start, "window has not appeared yet"
+        if managed:
+            assert len(client.windows()) > start, "window has not appeared yet"
+        else:
+            assert len(client.windows()) == start, "unmanaged surface became a window"
 
-    def _spawn_window(self, *args):
+    def _spawn_window(self, *args, managed=True):
         """Starts a program which opens a window
 
         Spawns a new subprocess for a command that opens a window, given by the
@@ -419,7 +426,7 @@ class TestManager:
             finally:
                 os.close(ready_r)
 
-        self.create_window(spawn, wait_ready=wait_ready)
+        self.create_window(spawn, wait_ready=wait_ready, managed=managed)
         return proc
 
     def kill_window(self, proc):
@@ -446,6 +453,7 @@ class TestManager:
         urgent=False,
         export_sni=False,
         print_clicks=False,
+        managed=True,
     ):
         """
         Create a simple window in X or Wayland. If `floating` is True then the wmclass
@@ -458,6 +466,9 @@ class TestManager:
 
         Windows created with this method must have their process killed explicitly, no
         matter what type they are.
+
+        Pass `managed=False` if qtile is expected to map the surface without managing
+        it as a window (see `create_window`).
         """
         os.environ.pop("GDK_BACKEND", None)
         python = sys.executable
@@ -475,10 +486,10 @@ class TestManager:
             args.append("--export-sni-interface")
         if print_clicks:
             args.append("--print-clicks")
-        return self._spawn_window(*args)
+        return self._spawn_window(*args, managed=managed)
 
-    def test_notification(self, name="notification"):
-        return self.test_window(name, wm_type="notification")
+    def test_notification(self, name="notification", managed=True):
+        return self.test_window(name, wm_type="notification", managed=managed)
 
     def groupconsistency(self):
         groups = self.c.get_groups()

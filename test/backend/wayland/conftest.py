@@ -157,8 +157,9 @@ def new_xdg_client(wmanager, name="xdg"):
 
 
 def new_layer_client(wmanager, name="layer"):
-    """Helper to create layer shell windows, which are always static"""
-    pid = wmanager.test_notification(name)
+    """Helper to create layer shell surfaces, which qtile maps but doesn't manage
+    as windows"""
+    pid = wmanager.test_notification(name, managed=False)
     wmanager.c.sync()
     return pid
 
