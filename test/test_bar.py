@@ -10,9 +10,8 @@ import libqtile.config
 import libqtile.confreader
 import libqtile.layout
 import libqtile.widget
-from libqtile.command.base import CommandError
 from test.conftest import dualmonitor
-from test.helpers import BareConfig, Retry
+from test.helpers import READY_FIFO_ENV, BareConfig, ready_fifo, wait_for_ready
 from test.layouts.layout_utils import assert_focused, assert_unfocused
 
 
@@ -133,18 +132,18 @@ def test_prompt(manager, monkeypatch):
     manager.c.widget["prompt"].fake_keypress("Tab")
 
     script = Path(__file__).parent / "scripts" / "window.py"
-    manager.c.spawncmd(":", aliases={"w": f"{sys.executable} {script.as_posix()}"})
+    fifo = ready_fifo()
+    cmd = f"env {READY_FIFO_ENV}={fifo.as_posix()} {sys.executable} {script.as_posix()}"
+    manager.c.spawncmd(":", aliases={"w": cmd})
     manager.c.widget["prompt"].fake_keypress("w")
     manager.test_window("two")
     assert_unfocused(manager, "two")
     manager.c.widget["prompt"].fake_keypress("Return")
     assert_focused(manager, "one")
 
-    @Retry(ignore_exceptions=(CommandError,))
-    def is_spawned():
-        return manager.c.window.info()
-
-    is_spawned()
+    wait_for_ready(fifo)
+    manager.c.sync()
+    assert len(manager.c.windows()) == 3
 
 
 @gb_config
