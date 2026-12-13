@@ -10,6 +10,7 @@ from libqtile import bar, layout, qtile, widget
 from libqtile.config import Drag, DropDown, Group, Key, Match, Rule, ScratchPad, Screen
 from libqtile.dgroups import simple_key_binder
 from libqtile.lazy import lazy
+from test.helpers import READY_FIFO_ENV, ready_fifo
 
 keys = [
     Key(["mod4"], "h", lazy.layout.left(), desc="Move focus to left"),
@@ -47,7 +48,18 @@ mouse = [
 ]
 
 windowpy = Path(__file__).parent.parent / "scripts" / "window.py"
-script = " ".join([sys.executable, windowpy.as_posix(), "--name", "dd", "dd", "normal"])
+script = " ".join(
+    [
+        "env",
+        f"{READY_FIFO_ENV}={ready_fifo('reload-dd').as_posix()}",
+        sys.executable,
+        windowpy.as_posix(),
+        "--name",
+        "dd",
+        "dd",
+        "normal",
+    ]
+)
 dropdowns = [DropDown("dropdown1", script)]
 
 dgroups_key_binder = None

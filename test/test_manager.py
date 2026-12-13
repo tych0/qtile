@@ -17,7 +17,14 @@ from libqtile.group import _Group
 from libqtile.lazy import lazy
 from libqtile.utils import guess_terminal
 from test.conftest import dualmonitor, multimonitor
-from test.helpers import BareConfig, Retry, assert_window_died, close_window
+from test.helpers import (
+    BareConfig,
+    Retry,
+    assert_window_died,
+    close_window,
+    ready_fifo,
+    wait_for_ready,
+)
 from test.layouts.layout_utils import assert_focused
 
 configs_dir = Path(__file__).resolve().parent / "configs"
@@ -1178,8 +1185,9 @@ def test_reload_config(manager_nospawn):
     # Here we just want to check configurables are being updated within the live Qtile
     manager_nospawn.start(lambda: BareConfig(file_path=configs_dir / "reloading.py"))
 
-    @Retry(ignore_exceptions=(AssertionError,))
     def assert_dd_appeared():
+        wait_for_ready(ready_fifo("reload-dd"))
+        manager_nospawn.c.sync()
         assert "dd" in manager_nospawn.c.group.info()["windows"]
 
     # Original config
