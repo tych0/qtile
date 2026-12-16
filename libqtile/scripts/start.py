@@ -151,4 +151,12 @@ def add_subcommand(subparsers, parents):
         choices=libqtile.backend.CORES.keys(),
         help="Use specified backend.",
     )
+    parser.add_argument(
+        "--log-warnings",
+        action="store_true",
+        default=False,
+        dest="log_warnings",
+        help="Send Python warnings (e.g. DeprecationWarning) to the qtile log "
+        "instead of discarding them.",
+    )
     parser.set_defaults(func=start)

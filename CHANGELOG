@@ -14,6 +14,8 @@ Qtile x.xx.x, released xxxx-xx-xx:
       - wayland: support drag_polling_rate
       - x11: add x11_sync_selections config option to keep the x11's two
         copy/paste buffers (PRIMARY and CLIPBOARD) in sync
+      - Add `qtile start --log-warnings` to send Python warnings to the qtile
+        log instead of discarding them
     * bugfixes
       - StatusNotifier: show icons from items that register a custom object
         path and don't support introspection (e.g. Slack and other Electron apps)

@@ -73,7 +73,11 @@ def main():
     options = main_parser.parse_args()
     if func := getattr(options, "func", None):
         log_level = getattr(logging, options.log_level)
-        init_log(log_level, log_path=options.log_path)
+        init_log(
+            log_level,
+            log_path=options.log_path,
+            log_warnings=getattr(options, "log_warnings", False),
+        )
         func(options)
     else:
         main_parser.print_usage()
