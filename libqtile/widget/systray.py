@@ -62,7 +62,14 @@ class Icon(window._Window):
         self.systray.bar.draw()
         return False
 
-    handle_UnmapNotify = handle_DestroyNotify  # noqa: N815
+    def handle_UnmapNotify(self, event):  # noqa: N802
+        # We no longer track this window, so don't leave it as a child of the bar (it
+        # would be destroyed along with the bar) or in the save-set (it would be mapped
+        # when we disconnect).
+        core = self.window.conn.conn.core
+        core.ReparentWindow(event.window, self.qtile.core._root.wid, 0, 0)
+        core.ChangeSaveSet(SetMode.Delete, event.window)
+        return self.handle_DestroyNotify(event)
 
 
 class Systray(base._Widget, window._Window):
@@ -189,13 +196,21 @@ class Systray(base._Widget, window._Window):
         if opcode == atoms["_NET_SYSTEM_TRAY_OPCODE"] and message == 0:
             w = window.XWindow(self.conn, wid)
             icon = Icon(w, self.qtile, self)
+            if icon._depth is None:
+                # The window is already gone, and it went before we selected for its
+                # events, so nothing would ever tell us to remove the icon again.
+                return False
             if icon not in self.tray_icons:
                 self.tray_icons.append(icon)
                 self.tray_icons.sort(key=lambda icon: icon.name)
                 self.qtile.windows_map[wid] = icon
 
             self.conn.conn.core.ChangeSaveSet(SetMode.Insert, wid)
-            self.conn.conn.core.ReparentWindow(wid, parent.wid, 0, 0)
+            # Reparenting a mapped window generates an UnmapNotify, which we would take
+            # as the client withdrawing the icon.
+            with icon.disable_mask(EventMask.StructureNotify):
+                with self.qtile.core.disable_unmap_events():
+                    self.conn.conn.core.ReparentWindow(wid, parent.wid, 0, 0)
             self.conn.conn.flush()
 
             info = icon.window.get_property("_XEMBED_INFO", unpack=int)
@@ -256,7 +271,12 @@ class Systray(base._Widget, window._Window):
 
             root = self.qtile.core._root.wid
             for icon in self.tray_icons:
+                # Hand icons back unmapped, and drop them from the save-set (or the X server
+                # maps them again when we disconnect). Otherwise, after a restart, they
+                # are managed as normal windows as well as icons.
+                icon.hide()
                 self.conn.conn.core.ReparentWindow(icon.window.wid, root, 0, 0)
+                self.conn.conn.core.ChangeSaveSet(SetMode.Delete, icon.window.wid)
             self.conn.conn.flush()
 
             self.conn.conn.core.DestroyWindow(self.wid)
