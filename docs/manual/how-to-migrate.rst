@@ -79,14 +79,14 @@ object. Therefore, if all your transformations can be performed in a single visi
 to do anything further in the ``Migrator`` class.
 
 However, if you want to run multiple visitors, transformers, codemods, this is possible by overriding the
-``run`` method of the ``_QtileMigrator`` class. For example, the ``RemoveCmdPrefix`` migrator has the following
-code:
+``run`` method of the ``_QtileMigrator`` class. For example, a migration whose transformer may need to add
+an import could use the following code:
 
 .. code:: python
 
     def run(self, original):
         # Run the base migrations
-        transformer = CmdPrefixTransformer()
+        transformer = MyTransformer()
         updated = original.visit(transformer)
         self.update_lint(transformer)
 
@@ -95,7 +95,7 @@ code:
             # We use the built-in visitor to add the import
             context = codemod.CodemodContext()
             AddImportsVisitor.add_needed_import(
-                context, "libqtile.command.base", "expose_command"
+                context, "libqtile.lazy", "lazy"
             )
             visitor = AddImportsVisitor(context)
 
@@ -194,85 +194,35 @@ Based on the above, the following is recommended as best practice:
 * Use ``NoChange`` tests where there are specific cases that should not be modified
 * Depending on the simplicity of the migration, a single ``Check`` may be all that is required
 
-For example, the ``RemoveCmdPrefix`` migration has the following ``TESTS``:
+For example, the ``RenameCurrentLayoutIcon`` migration has the following ``TESTS``:
 
 .. code:: python
 
     TESTS = [
-        Change("""qtile.cmd_spawn("alacritty")""", """qtile.spawn("alacritty")"""),
-        Change("""qtile.cmd_groups()""", """qtile.get_groups()"""),
-        Change("""qtile.cmd_screens()""", """qtile.get_screens()"""),
-        Change("""qtile.current_window.cmd_hints()""", """qtile.current_window.get_hints()"""),
-        Change(
-            """qtile.current_window.cmd_opacity(0.5)""",
-            """qtile.current_window.set_opacity(0.5)""",
-        ),
-        Change(
-            """
-            class MyWidget(widget.Clock):
-                def cmd_my_command(self):
-                    pass
-            """,
-            """
-            from libqtile.command.base import expose_command
-
-            class MyWidget(widget.Clock):
-                @expose_command
-                def my_command(self):
-                    pass
-            """
-        ),
-        NoChange(
-            """
-            def cmd_some_other_func():
-                pass
-            """
-        ),
         Check(
             """
-            from libqtile import qtile, widget
+            from libqtile import widget
 
-            class MyClock(widget.Clock):
-                def cmd_my_exposed_command(self):
-                    pass
-
-            def my_func(qtile):
-                qtile.cmd_spawn("rickroll")
-                hints = qtile.current_window.cmd_hints()
-                groups = qtile.cmd_groups()
-                screens = qtile.cmd_screens()
-                qtile.current_window.cmd_opacity(0.5)
-
-            def cmd_some_other_func():
-                pass
+            widget.CurrentLayoutIcon(font="sans")
+            widget.CurrentLayoutIcon()
+            widget.CurrentLayout(font="sans")
+            widget.CurrentLayout()
             """,
             """
-            from libqtile import qtile, widget
-            from libqtile.command.base import expose_command
+            from libqtile import widget
 
-            class MyClock(widget.Clock):
-                @expose_command
-                def my_exposed_command(self):
-                    pass
-
-            def my_func(qtile):
-                qtile.spawn("rickroll")
-                hints = qtile.current_window.get_hints()
-                groups = qtile.get_groups()
-                screens = qtile.get_screens()
-                qtile.current_window.set_opacity(0.5)
-
-            def cmd_some_other_func():
-                pass
-            """
+            widget.CurrentLayout(mode="icon", font="sans")
+            widget.CurrentLayout(mode="icon")
+            widget.CurrentLayout(font="sans")
+            widget.CurrentLayout()
+            """,
         )
     ]
 
-The tests check:
+The test checks:
 
-* ``cmd_`` prefix is removed on method calls, updating specific changes as required
-* Exposed methods in a class should use the ``expose_command`` decorator (adding the import if it's not already included)
-* No change is made to a function definition (as it's not part of a class definition)
+* ``CurrentLayoutIcon`` is renamed to ``CurrentLayout``, with ``mode="icon"`` added, both with and without existing arguments
+* Existing uses of ``CurrentLayout`` are left unchanged
 
 .. note::
     

@@ -69,38 +69,34 @@ Let's say you had a config file with the following contents:
 
 .. code:: python
 
-  import libqtile.command_client
+  from libqtile import bar, widget
+  from libqtile.config import Screen
 
-  keys = [
-      KeyChord(
-          [mod],
-          "x",
-          [Key([], "Up", lazy.layout.grow()), Key([], "Down", lazy.layout.shrink())],
-          mode="Resize layout",
+  screens = [
+      Screen(
+          top=bar.Bar([widget.CurrentLayoutIcon(), widget.Clock()], 24),
+          x11_drag_polling_rate=60,
       )
   ]
-
-  qtile.cmd_spawn("alacritty")
 
 Running ``qtile migrate`` will run each available migration and, where the migration would
 result in changes, a diff will be shown and you will be asked whether you wish to apply the changes.
 
-.. code:: 
+.. code::
 
-  UpdateKeychordArgs: Updates ``KeyChord`` argument signature.
+  RenameCurrentLayoutIcon: Removed ``CurrentLayoutIcon`` widget.
 
   --- original
   +++ modified
-  @@ -5,7 +5,8 @@
+  @@ -3,7 +3,7 @@
 
-          [mod],
-          "x",
-          [Key([], "Up", lazy.layout.grow()), Key([], "Down", lazy.layout.shrink())],
-  -        mode="Resize layout",
-  +        name="Resize layout",
-  +    mode=True,
-      )
-  ]
+   screens = [
+       Screen(
+  -        top=bar.Bar([widget.CurrentLayoutIcon(), widget.Clock()], 24),
+  +        top=bar.Bar([widget.CurrentLayout(mode="icon"), widget.Clock()], 24),
+           x11_drag_polling_rate=60,
+       )
+   ]
 
   Apply changes? (y)es, (n)o, (s)kip file, (q)uit.
 
@@ -133,9 +129,9 @@ in the following output:
 .. code::
 
   config.py:
-  [Ln 1, Col 7]: The 'libqtile.command_*' modules have been moved to 'libqtile.command.*'. (ModuleRenames)
-  [Ln 8, Col 8]: The use of mode='mode name' for KeyChord is deprecated. Use mode=True and value='mode name'. (UpdateKeychordArgs)
-  [Ln 12, Col 6]: Use of 'cmd_' prefix is deprecated. 'cmd_spawn' should be replaced with 'spawn' (RemoveCmdPrefix)
+  [Ln 6, Col 21]: CurrentLayout should add 'mode' keyword argument to have the same functionality as previous CurrentLayoutIcon. (RenameCurrentLayoutIcon)
+  [Ln 6, Col 28]: 'CurrentLayoutIcon' should be replaced with 'CurrentLayout'. (RenameCurrentLayoutIcon)
+  [Ln 7, Col 8]: 'x11_drag_polling_rate' should be replaced with 'drag_polling_rate'. (RenameDragPollingRate)
 
 Explanations of migrations
 --------------------------
