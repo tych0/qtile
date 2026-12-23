@@ -896,20 +896,6 @@ class ScratchPad(Group):
         )
 
 
-def convert_deprecated_list(vals: list[str], name: str) -> re.Pattern:
-    # make a regex with OR on word boundaries
-    regex_input = r"^({})$".format("|".join(map(re.escape, vals)))
-    logger.warning(
-        "Your Match with the %s property is using lists which are deprecated, replace Match(%s=%s) with Match(%s=re.compile(r\"%s\")) after importing the 're' module",
-        name,
-        name,
-        vals,
-        name,
-        regex_input,
-    )
-    return re.compile(regex_input)
-
-
 class _Match:
     """Base class to implement bitwise logic methods for Match objects."""
 
@@ -1038,18 +1024,10 @@ class Match(_Match):
         self._rules: dict[str, Any] = {}
 
         if title is not None:
-            if isinstance(title, list):  # type: ignore
-                title = convert_deprecated_list(title, "title")  # type: ignore
             self._rules["title"] = title
         if wm_class is not None:
-            if isinstance(wm_class, list):  # type: ignore
-                wm_class = convert_deprecated_list(wm_class, "wm_class")  # type: ignore
             self._rules["wm_class"] = wm_class
         if wm_instance_class is not None:
-            if isinstance(wm_instance_class, list):  # type: ignore
-                wm_instance_class = convert_deprecated_list(  # type: ignore
-                    wm_instance_class, "wm_instance_class"
-                )
             self._rules["wm_instance_class"] = wm_instance_class
         if wid is not None:
             self._rules["wid"] = wid
@@ -1063,12 +1041,8 @@ class Match(_Match):
             self._rules["func"] = func
 
         if role is not None:
-            if isinstance(role, list):  # type: ignore
-                role = convert_deprecated_list(role, "role")  # type: ignore
             self._rules["role"] = role
         if wm_type is not None:
-            if isinstance(wm_type, list):  # type: ignore
-                wm_type = convert_deprecated_list(wm_type, "wm_type")  # type: ignore
             self._rules["wm_type"] = wm_type
 
     @staticmethod

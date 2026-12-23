@@ -1,7 +1,6 @@
 import locale
 from urllib.parse import urlencode
 
-from libqtile.log_utils import logger
 from libqtile.widget.gen_poll_url import GenPollUrl
 
 
@@ -21,20 +20,16 @@ class StockTicker(GenPollUrl):
 
         # Display BTC
         widget.StockTicker(
-            apikey=..., function="DIGITAL_CURRENCY_INTRADAY", symbol="BTC", market="USD"
+            apikey=..., func="DIGITAL_CURRENCY_INTRADAY", symbol="BTC", market="USD"
         )
     """
 
     defaults = [
         ("interval", "1min", "The default latency to query"),
         ("func", "TIME_SERIES_INTRADAY", "The default API function to query"),
-        ("function", "TIME_SERIES_INTRADAY", "DEPRECATED: Use `func`."),
     ]
 
     def __init__(self, **config):
-        if "function" in config:
-            logger.warning("`function` parameter is deprecated. Please rename to `func`")
-            config["func"] = config.pop("function")
         GenPollUrl.__init__(self, **config)
         self.add_defaults(StockTicker.defaults)
         self.sign = locale.localeconv()["currency_symbol"]
