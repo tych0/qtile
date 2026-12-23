@@ -168,3 +168,4 @@ filterwarnings = [
 faulthandler_timeout = 360
 faulthandler_exit_on_timeout = true
 timeout = 300 # pytest-timeout
+asyncio_default_fixture_loop_scope = "function"
