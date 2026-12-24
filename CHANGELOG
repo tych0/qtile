@@ -3,6 +3,7 @@ Qtile x.xx.x, released xxxx-xx-xx:
     * bugfixes
       - x11: fix Systray losing its icons, or not being drawn at all, after
         restarting qtile
+      - fix a rare deadlock when a text layout is garbage collected
 
 Qtile 0.38.0, released 2026-12-21:
     !!! config breakage/changes !!!
