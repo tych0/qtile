@@ -229,6 +229,45 @@ def test_lock_surface_dualmonito(lock_manager, test_client):
     lock_manager.assert_buffer_count(0)
 
 
+@dualmonitor
+@enable_ipc
+@pytest.mark.parametrize("output", [0, 1])
+def test_output_destroyed_while_locked(lock_manager, test_client, output):
+    """Unplugging a monitor while locked must not crash or unlock the session."""
+    test_client.assert_ok("lock")
+    test_client.assert_ok("create_surface")
+    test_client.assert_ok("check_surface_count 2")
+    lock_manager.assert_buffer_count(2)
+
+    lock_manager.c.core.test_destroy_output(output)
+    lock_manager.c.sync()
+
+    assert lock_manager.c.core.eval("len(self.get_output_info())") == "1"
+    lock_manager.assert_locked()
+
+    test_client.assert_ok("unlock")
+    lock_manager.assert_unlocked()
+    lock_manager.assert_buffer_count(0)
+
+
+@dualmonitor
+@enable_ipc
+@pytest.mark.parametrize("output", [0, 1])
+def test_output_destroyed_after_unlock(lock_manager, test_client, output):
+    """Outputs must not keep references to lock surfaces after unlocking."""
+    test_client.assert_ok("lock")
+    test_client.assert_ok("create_surface")
+    test_client.assert_ok("check_surface_count 2")
+    test_client.assert_ok("unlock")
+    lock_manager.assert_unlocked()
+
+    lock_manager.c.core.test_destroy_output(output)
+    lock_manager.c.sync()
+
+    assert lock_manager.c.core.eval("len(self.get_output_info())") == "1"
+    lock_manager.assert_unlocked()
+
+
 @enable_ipc
 def test_new_keyboard_without_lock_surface(lock_manager, test_client, wmanager):
     """A keyboard arriving before the lock client creates a surface must not crash."""
