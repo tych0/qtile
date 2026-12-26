@@ -3,6 +3,7 @@ import fcntl
 import os
 import select
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -23,7 +24,6 @@ wlr_env = {
     "WLR_LIBINPUT_NO_DEVICES": "1",
     "WLR_RENDERER_ALLOW_SOFTWARE": "1",
     "WLR_RENDERER": "pixman",
-    "XDG_RUNTIME_DIR": "/tmp",
 }
 
 
@@ -32,7 +32,12 @@ def wayland_environment(outputs):
     """This backend just needs some environmental variables set"""
     env = wlr_env.copy()
     env["WLR_HEADLESS_OUTPUTS"] = str(outputs)
-    yield env
+    # libwayland's socket names are only unique within this directory, and picking one
+    # is racy: a compositor that exits can remove the lock of one that is starting. So
+    # don't share it with other test runs.
+    with tempfile.TemporaryDirectory(prefix="qtile-") as runtime_dir:
+        env["XDG_RUNTIME_DIR"] = runtime_dir
+        yield env
 
 
 @pytest.fixture(scope="function")
