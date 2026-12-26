@@ -374,6 +374,7 @@ int qw_server_get_event_loop_fd(struct qw_server *server);
 
 // Iterate over outputs and call the provided callback with their geometry
 void qw_server_loop_output_dims(struct qw_server *server, output_dims_cb_t cb);
+void qw_server_move_outputs(struct qw_server *server, int n, const int *moves);
 
 // Create and initialize a new server instance (allocates memory)
 struct qw_server *qw_server_create(void);

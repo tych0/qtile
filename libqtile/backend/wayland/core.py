@@ -640,6 +640,13 @@ class Core(base.Core):
         self.qtile.manage(internal)
         return internal
 
+    def configure_outputs(self, moves: dict[tuple[int, int], tuple[int, int]]) -> None:
+        # Outputs are always lit already. Don't do anything if there is nothing to move,
+        # since it would cause another screen change event.
+        if any(old != new for old, new in moves.items()):
+            flat = [n for old, new in moves.items() for n in (*old, *new)]
+            lib.qw_server_move_outputs(self.qw, len(moves), ffi.new("int[]", flat))
+
     def get_output_info(self) -> list[Output]:
         outputs = []
 

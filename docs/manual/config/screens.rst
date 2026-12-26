@@ -227,6 +227,33 @@ into::
         else:
             return three_screens(outputs)
 
+Positioning monitors
+~~~~~~~~~~~~~~~~~~~~
+
+If ``generate_screens`` returns a ``Screen`` with ``x`` and/or ``y``, Qtile moves the
+corresponding monitor to that position. For example, to put any external monitor above
+the laptop's own screen::
+
+    def generate_screens(outputs: list[Output]) -> list[Screen]:
+        external = [o for o in outputs if o.port != "eDP-1"]
+        if not external:
+            return [Screen()]
+
+        return [
+            Screen(x=0, y=external[0].rect.height) if o.port == "eDP-1" else Screen(x=0, y=0)
+            for o in outputs
+        ]
+
+Positions are in pixels (on Wayland, after scaling). Everything is shifted so that the
+layout starts at ``0, 0``, so they can be negative as well. Monitors whose ``Screen`` has
+neither ``x`` nor ``y`` stay where they are, or go to the right if something else is there
+now.
+
+Calculate positions from the ``width`` and ``height`` of ``Output.rect``, but not from its
+``x`` and ``y``: ``generate_screens`` is called again after monitors were moved, so they
+could keep moving. Note that these positions take precedence over tools like ``xrandr``
+and ``kanshi``.
+
 .. note::
     ``generate_screens`` and ``screens`` are mutually exclusive. If
     ``generate_screens`` is defined it takes precedence and the ``screens``

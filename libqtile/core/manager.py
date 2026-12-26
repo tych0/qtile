@@ -104,6 +104,7 @@ class Qtile(CommandObject):
         self.chord_stack: list[KeyChord] = []
 
         self.screens: list[Screen] = []
+        self._configuring_outputs = False
 
         libqtile.init(self)
         libqtile.event_loop = asyncio.new_event_loop()
@@ -448,6 +449,62 @@ class Qtile(CommandObject):
 
         return self.config.screens
 
+    def _configure_outputs(self, outputs: list[Output], screens: list[Screen]) -> None:
+        """Light the outputs, at the positions that generate_screens asks for"""
+        old = [(o.rect.x, o.rect.y) for o in outputs]
+        new = list(old)
+        if self.config.generate_screens is not None:
+            wanted = [s.wanted_position for s in screens[: len(outputs)]]
+            wanted += [None] * (len(outputs) - len(wanted))
+            if any(wanted):
+                new = self._get_positions(outputs, wanted)
+
+        self._configuring_outputs = True
+        try:
+            self.core.configure_outputs(dict(zip(old, new)))
+        finally:
+            self._configuring_outputs = False
+
+        for output, (x, y) in zip(outputs, new):
+            output.rect = ScreenRect(x, y, output.rect.width, output.rect.height)
+
+    @staticmethod
+    def _get_positions(
+        outputs: list[Output], wanted: list[tuple[int, int] | None]
+    ) -> list[tuple[int, int]]:
+        placed: dict[int, ScreenRect] = {}
+
+        def overlaps(rect: ScreenRect) -> bool:
+            return any(
+                rect.x < other.x + other.width
+                and other.x < rect.x + rect.width
+                and rect.y < other.y + other.height
+                and other.y < rect.y + rect.height
+                for other in placed.values()
+            )
+
+        for i, output in enumerate(outputs):
+            position = wanted[i]
+            if position is not None:
+                rect = ScreenRect(*position, output.rect.width, output.rect.height)
+                if overlaps(rect):
+                    logger.warning("The screen on %s overlaps with another one", output.port)
+                placed[i] = rect
+
+        # The others stay where they are, unless there is something else now
+        for i, output in enumerate(outputs):
+            if i not in placed:
+                rect = output.rect
+                if overlaps(rect):
+                    x = max(other.x + other.width for other in placed.values())
+                    rect = ScreenRect(x, 0, rect.width, rect.height)
+                placed[i] = rect
+
+        # X11 can't show anything at negative positions
+        left = min(rect.x for rect in placed.values())
+        top = min(rect.y for rect in placed.values())
+        return [(placed[i].x - left, placed[i].y - top) for i in range(len(outputs))]
+
     def _process_screens(self, reloading: bool = False) -> None:
         # The placeholder Screen used when there are no outputs has no group.
         current_groups = [getattr(s, "group", None) for s in self.screens]
@@ -459,7 +516,7 @@ class Qtile(CommandObject):
             return
         config_screens = self.get_screens_from_config(output_info)
         if self.config.fake_screens is None:
-            self.core.configure_outputs({})
+            self._configure_outputs(output_info, config_screens)
         new_screens: list[Screen] = []
 
         for i, info in enumerate(output_info):
@@ -553,6 +610,11 @@ class Qtile(CommandObject):
         physical monitor setup by configuring qtile.screens accordingly. The args are
         ignored; it is here in case this function is hooked directly to screen_change.
         """
+        if self._configuring_outputs:
+            # Without debouncing, the wayland backend tells us right away about the
+            # changes that we are making.
+            return
+
         logger.info("Reconfiguring screens.")
         old_output = self.current_screen.output
         self._process_screens()

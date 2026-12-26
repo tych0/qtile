@@ -2,6 +2,8 @@ Qtile x.xx.x, released xxxx-xx-xx:
     * features
       - x11: turn monitors on and off when they are plugged in and unplugged, and
         remember the layout of each set of monitors
+      - generate_screens can choose the position of each monitor using the x and y
+        arguments of Screen
     * bugfixes
       - x11: a monitor with a broken EDID doesn't prevent screens from being configured
       - TreeTab: clients no longer leak into the layout of other groups

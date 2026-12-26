@@ -386,7 +386,8 @@ class Screen(CommandObject):
 
     Define a screen with a given set of :class:`Bar`\s of a specific geometry. Also,
     ``x``, ``y``, ``width``, and ``height`` aren't specified usually unless you are
-    using 'fake screens'.
+    using 'fake screens'. ``x`` and ``y`` can also be used in ``generate_screens``, to
+    choose the position of the monitor.
 
     The ``background`` parameter, if given, should be a valid single colour. This will
     paint a solid background colour to the screen. Note, the setting is ignored if
@@ -447,6 +448,11 @@ class Screen(CommandObject):
         self.height = height if height is not None else 0
         self.previous_group: _Group | None = None
         self.output = Output(None, None, None, None, ScreenRect(0, 0, 0, 0))
+        # Where generate_screens wants this screen to be. self.x and self.y are where it
+        # really is.
+        self.wanted_position: tuple[int, int] | None = None
+        if x is not None or y is not None:
+            self.wanted_position = (x or 0, y or 0)
 
     def __eq__(self, other: object) -> bool:
         # When we trigger a reconfigure_screens(), _process_screens()
@@ -539,6 +545,7 @@ class Screen(CommandObject):
         self.wallpaper = other.wallpaper
         self.wallpaper_mode = other.wallpaper_mode
         self.drag_polling_rate = other.drag_polling_rate
+        self.wanted_position = other.wanted_position
         self.output = other.output
 
     def paint(self, path: str, mode: str | None = None) -> None:

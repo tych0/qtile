@@ -473,3 +473,55 @@ def test_reconfigure_screens_keeps_group_on_unconfigured_output(
         manager_nospawn.c.eval("self.windows_map[self.current_window.wid].is_visible()") == "True"
     )
     manager_nospawn.kill_window(proc)
+
+
+def _two_monitors(self) -> list[Output]:
+    return [
+        Output("eDP-1", None, None, None, ScreenRect(0, 0, 800, 600)),
+        Output("DP-1", None, None, None, ScreenRect(800, 0, 640, 480)),
+    ]
+
+
+@pytest.mark.parametrize(
+    "screens,expected",
+    [
+        # No positions: leave everything alone
+        ([{}, {}], [(0, 0), (800, 0)]),
+        ([{"x": 640, "y": 0}, {"x": 0, "y": 0}], [(640, 0), (0, 0)]),
+        # Omitted coordinates are 0
+        ([{"y": 480}, {"x": 0}], [(0, 480), (0, 0)]),
+        # Negative ones shift everything
+        ([{"x": 0, "y": 0}, {"x": -640, "y": 100}], [(640, 0), (0, 100)]),
+        # A screen without a position has to make way
+        ([{}, {"x": 0, "y": 0}], [(640, 0), (0, 0)]),
+        ([{}, {"x": 0, "y": 600}], [(0, 0), (0, 600)]),
+        # Fewer screens than outputs: the second one still overlaps, so it moves too
+        ([{"x": 1000, "y": 0}], [(0, 0), (800, 0)]),
+        ([{"x": 1440, "y": 0}], [(640, 0), (0, 0)]),
+    ],
+)
+def test_generate_screens_positions(
+    manager_nospawn, minimal_conf_noscreen, monkeypatch, screens, expected
+):
+    core = f"libqtile.backend.{manager_nospawn.backend.name}.core.Core"
+    monkeypatch.setattr(f"{core}.get_output_info", _two_monitors)
+    monkeypatch.setattr(
+        f"{core}.configure_outputs", lambda self, moves: setattr(self, "moves", moves)
+    )
+    minimal_conf_noscreen.generate_screens = staticmethod(
+        lambda outputs: [Screen(**kwargs) for kwargs in screens]
+    )
+    manager_nospawn.start(minimal_conf_noscreen)
+
+    # Both what we tell the backend, and where we think that the screens are
+    assert manager_nospawn.c.eval("list(self.core.moves.values())") == str(expected)
+    assert manager_nospawn.c.eval("[(s.x, s.y) for s in self.screens]") == str(expected)
+
+
+def test_static_screens_are_not_positioned(manager_nospawn, minimal_conf_noscreen, monkeypatch):
+    # x and y have always been ignored there, except for fake_screens
+    core = f"libqtile.backend.{manager_nospawn.backend.name}.core.Core"
+    monkeypatch.setattr(f"{core}.get_output_info", _two_monitors)
+    minimal_conf_noscreen.screens = [Screen(x=640, y=0), Screen(x=0, y=0)]
+    manager_nospawn.start(minimal_conf_noscreen)
+    assert manager_nospawn.c.eval("[(s.x, s.y) for s in self.screens]") == "[(0, 0), (800, 0)]"

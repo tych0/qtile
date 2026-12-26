@@ -124,6 +124,37 @@ void qw_server_loop_output_dims(struct qw_server *server, output_dims_cb_t cb) {
     }
 }
 
+// Move outputs. Each move is 4 integers: the old and the new position. All outputs at
+// the old position are moved, so that mirrored outputs stay together.
+void qw_server_move_outputs(struct qw_server *server, int n, const int *moves) {
+    struct qw_output *o;
+    int count = wl_list_length(&server->outputs), i = 0;
+    int *target = calloc(count ? count : 1, sizeof(int));
+    if (target == NULL) {
+        return;
+    }
+    // Resolve all targets first: each move changes the positions we match on
+    wl_list_for_each(o, &server->outputs, link) {
+        target[i] = -1;
+        for (int m = 0; m < n; m++) {
+            if (o->wlr_output->enabled && !o->disabled_by_opm && o->x == moves[m * 4] &&
+                o->y == moves[m * 4 + 1]) {
+                target[i] = m;
+            }
+        }
+        i++;
+    }
+    i = 0;
+    wl_list_for_each(o, &server->outputs, link) {
+        int m = target[i++];
+        if (m >= 0) {
+            wlr_output_layout_add(server->output_layout, o->wlr_output, moves[m * 4 + 2],
+                                  moves[m * 4 + 3]);
+        }
+    }
+    free(target);
+}
+
 // Initializes event loop and starts the Wayland backend
 bool qw_server_start(struct qw_server *server) {
     server->event_loop = wl_display_get_event_loop(server->display);
