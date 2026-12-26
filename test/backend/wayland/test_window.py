@@ -98,9 +98,6 @@ def test_layer_bring_to_front(wmanager):
     assert window_by_name(wmanager.c, "one").layer() == lib.LAYER_BRINGTOFRONT
 
 
-# TODO: Add test for bring_front_click
-
-
 @bare_config
 def test_window_opacity(wmanager):
     # 1. Spawn a fake window
