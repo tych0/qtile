@@ -148,7 +148,8 @@ configuration variables that control specific aspects of Qtile's behavior:
     * - ``reconfigure_screens``
       - ``True``
       - Controls whether or not to automatically reconfigure screens when there
-        are changes in randr output configuration.
+        are changes in randr output configuration. On X11, this also turns on monitors
+        when they are plugged in, see :ref:`screens-x11`.
     * - ``screen_change_debounce_timeout``
       - ``1``
       - How long (in seconds) to wait after a screen change event before firing

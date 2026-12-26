@@ -458,6 +458,8 @@ class Qtile(CommandObject):
             # no group, so anything that touches current_group would fail.
             return
         config_screens = self.get_screens_from_config(output_info)
+        if self.config.fake_screens is None:
+            self.core.configure_outputs({})
         new_screens: list[Screen] = []
 
         for i, info in enumerate(output_info):

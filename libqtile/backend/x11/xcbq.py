@@ -7,7 +7,9 @@ import contextlib
 import functools
 import operator
 import struct
+from dataclasses import dataclass
 from itertools import chain, repeat
+from typing import Any, NamedTuple
 
 import cairocffi
 import cairocffi.pixbuf
@@ -430,51 +432,250 @@ class ScreenSaver:
         self.conn.conn.flush()
 
 
+class CrtcState(NamedTuple):
+    """How an output is lit. Outputs that are off have none."""
+
+    x: int
+    y: int
+    width: int
+    height: int
+    mode: int
+    rotation: int
+
+
+@dataclass(eq=False)
+class RandROutput:
+    id: int
+    port: str | None
+    connected: bool
+    modes: list[int]  # the preferred ones come first
+    crtcs: list[int]  # the ones that can drive this output
+    crtc: int | None  # the one that does
+    state: CrtcState | None
+
+
 class RandR:
     def __init__(self, conn):
         self.ext = conn.conn(xcffib.randr.key)
         self.conn = conn
 
-    def query_crtcs(self, root: int) -> list[Output]:
-        infos: list[Output] = []
+        # For plan() and apply()
+        self._monitors: frozenset | None = None
+        self._layouts: dict[frozenset, dict[str | None, CrtcState]] = {}
+        self._plan: dict[str | None, CrtcState] | None = None
+        self._modes: dict[int, Any] = {}
+
+    def _get_outputs(self, root: int) -> list[RandROutput]:
+        """Get all outputs: the primary one first, the others in screen resources order"""
         primary = self.ext.GetOutputPrimary(root).reply().output
-        for output in self.ext.GetScreenResources(root).reply().outputs:
-            info = self.ext.GetOutputInfo(output, xcffib.CurrentTime).reply()
-
-            # ignore disconnected monitors
-            if info.connection != xcffib.randr.Connection.Connected:
+        resources = self.ext.GetScreenResources(root).reply()
+        self._modes = {mode.id: mode for mode in resources.modes}
+        outputs: list[RandROutput] = []
+        for output in resources.outputs:
+            state = None
+            try:
+                info = self.ext.GetOutputInfo(output, xcffib.CurrentTime).reply()
+                if info.crtc:
+                    crtc = self.ext.GetCrtcInfo(info.crtc, xcffib.CurrentTime).reply()
+                    if crtc.mode:
+                        state = CrtcState(
+                            crtc.x, crtc.y, crtc.width, crtc.height, crtc.mode, crtc.rotation
+                        )
+            except xcffib.ProtocolException:
+                # Docks can add and remove outputs, so it may be gone by now.
+                logger.debug("Ignoring output %s, which disappeared", output)
                 continue
 
-            # ignore outputs with no monitor plugged in
-            if not info.crtc:
-                continue
+            out = RandROutput(
+                id=output,
+                port=bytes(info.name).decode() if info.name else None,
+                connected=info.connection == xcffib.randr.Connection.Connected,
+                modes=list(info.modes),
+                crtcs=list(info.crtcs),
+                crtc=info.crtc if state else None,
+                state=state,
+            )
+            if output == primary:
+                outputs.insert(0, out)
+            else:
+                outputs.append(out)
+        return outputs
 
-            crtc_info = self.ext.GetCrtcInfo(info.crtc, xcffib.CurrentTime).reply()
-
-            edid_raw = (
+    def _identify(self, output: RandROutput) -> tuple[str | None, str | None, str | None]:
+        """Get the make, model and serial of the monitor connected to the output"""
+        try:
+            edid = bytes(
                 self.ext.GetOutputProperty(
-                    crtc_info.outputs[0], self.conn.atoms["EDID"], 0, 0, 256, False, False
+                    output.id, self.conn.atoms["EDID"], 0, 0, 256, False, False
                 )
                 .reply()
                 .data
             )
-            make = None
-            model = None
-            serial = None
-            if len(edid_raw) > 0:
-                (make, model, serial) = parse_edid(bytes(edid_raw))
+            if edid:
+                return parse_edid(edid)
+        except Exception as e:
+            # We can do without, so don't let one bad monitor or cable break the others.
+            logger.warning("Could not identify the monitor on %s: %s", output.port, e)
+        return (None, None, None)
 
-            port = bytes(info.name).decode() if info.name else None
-            rect = ScreenRect(crtc_info.x, crtc_info.y, crtc_info.width, crtc_info.height)
-            out = Output(port, make, model, serial, rect)
+    def query_crtcs(self, root: int) -> list[Output]:
+        """Get the outputs that are connected and lit"""
+        return [
+            Output(o.port, *self._identify(o), ScreenRect(*o.state[:4]))
+            for o in self._get_outputs(root)
+            if o.connected and o.state
+        ]
 
-            # prepend the primary output, append all others in screen
-            # resources order
-            if primary == output:
-                infos.insert(0, out)
+    def plan(self, root: int) -> list[Output]:
+        """
+        Decide which outputs should be lit, and where. This doesn't change anything
+        until apply() is called.
+
+        As long as the same monitors are connected, this is just what is lit now, so
+        users can use xrandr as they like. When a monitor is connected or disconnected,
+        we go back to whatever was used the last time the same monitors were connected.
+        If they never were, new monitors go to the right of the others.
+        """
+        outputs = [o for o in self._get_outputs(root) if o.connected]
+        monitors = {o.port: self._identify(o) for o in outputs}
+        if not outputs:
+            # Everything was unplugged. We need at least one screen, so wait for one.
+            self._plan = None
+            return []
+
+        plan = {o.port: o.state for o in outputs if o.state}
+        old, new = self._monitors, frozenset(monitors.items())
+        if old is not None and old != new:
+            layout = self._layouts.get(new)
+            modes = {o.port: o.modes for o in outputs}
+            if layout and all(state.mode in modes[port] for port, state in layout.items()):
+                plan = dict(layout)
             else:
-                infos.append(out)
-        return infos
+                old_ports = {port for port, _ in old}
+                self._light(plan, [o for o in outputs if o.port not in old_ports])
+        if not plan and old != new:
+            # e.g. the laptop's own screen was turned off while docked
+            self._light(plan, outputs)
+
+        if plan:
+            # Don't leave a gap where an unplugged monitor was
+            left = min(state.x for state in plan.values())
+            top = min(state.y for state in plan.values())
+            plan = {
+                port: state._replace(x=state.x - left, y=state.y - top)
+                for port, state in plan.items()
+            }
+
+        self._monitors = new
+        self._plan = plan
+        return [
+            Output(o.port, *monitors[o.port], ScreenRect(*plan[o.port][:4]))
+            for o in outputs
+            if o.port in plan
+        ]
+
+    def _light(self, plan: dict[str | None, CrtcState], outputs: list[RandROutput]) -> None:
+        """Add outputs to the plan with their preferred mode, right of the others"""
+        for output in outputs:
+            if output.port in plan or not output.modes:
+                continue
+            mode = self._modes[output.modes[0]]
+            x = max((state.x + state.width for state in plan.values()), default=0)
+            plan[output.port] = CrtcState(
+                x, 0, mode.width, mode.height, mode.id, xcffib.randr.Rotation.Rotate_0
+            )
+
+    def apply(self, root: int, moves: dict[tuple[int, int], tuple[int, int]]) -> None:
+        """
+        Light, move and turn off outputs according to the last plan(), except that
+        outputs which it has at a position in `moves` go to the new position instead.
+        """
+        if not self._plan or self._monitors is None:
+            return
+
+        plan = {}
+        for port, state in self._plan.items():
+            x, y = moves.get((state.x, state.y), (state.x, state.y))
+            plan[port] = state._replace(x=x, y=y)
+        self._layouts[self._monitors] = plan
+
+        try:
+            self._apply(root, plan)
+        except xcffib.ProtocolException:
+            logger.exception("Could not configure outputs")
+
+    def _apply(self, root: int, plan: dict[str | None, CrtcState]) -> None:
+        # Mirrored outputs may share a CRTC, so work with those rather than with outputs.
+        current: dict[int, tuple[CrtcState, set[int]]] = {}
+        outputs = self._get_outputs(root)
+        for o in outputs:
+            if o.crtc and o.state:
+                current.setdefault(o.crtc, (o.state, set()))[1].add(o.id)
+
+        target: dict[int, tuple[CrtcState, set[int]]] = {}
+        planned = [o for o in outputs if o.port in plan]
+        in_use = {o.crtc for o in planned}
+        # Outputs that are lit already get to keep their CRTC
+        for o in sorted(planned, key=lambda o: o.crtc is None):
+            state = plan[o.port]
+            if o.crtc and (o.crtc not in target or target[o.crtc][0] == state):
+                crtc = o.crtc
+            else:
+                free = [c for c in o.crtcs if c not in target and c not in in_use]
+                if not free:
+                    logger.warning("Can't turn on %s: too many monitors", o.port)
+                    continue
+                crtc = free[0]
+            target.setdefault(crtc, (state, set()))[1].add(o.id)
+
+        if current == target or not target:
+            return
+
+        width = max(state.x + state.width for state, _ in target.values())
+        height = max(state.y + state.height for state, _ in target.values())
+
+        core = self.conn.conn.core
+        # Don't let clients see the steps in between
+        core.GrabServer()
+        try:
+            for crtc, (state, _) in current.items():
+                fits = state.x + state.width <= width and state.y + state.height <= height
+                if crtc not in target or not fits:
+                    self._set_crtc(crtc, None, set())
+
+            geometry = core.GetGeometry(root).reply()
+            if (geometry.width, geometry.height) != (width, height):
+                # The physical size is made up anyway: keep clients at 96 DPI like xrandr
+                self.ext.SetScreenSize(
+                    root,
+                    width,
+                    height,
+                    round(width * 25.4 / 96),
+                    round(height * 25.4 / 96),
+                    is_checked=True,
+                ).check()
+
+            for crtc, (state, ids) in target.items():
+                fits = crtc in current and (
+                    current[crtc][0].x + current[crtc][0].width <= width
+                    and current[crtc][0].y + current[crtc][0].height <= height
+                )
+                if current.get(crtc) != (state, ids) or not fits:
+                    self._set_crtc(crtc, state, ids)
+        finally:
+            core.UngrabServer()
+            self.conn.conn.flush()
+
+    def _set_crtc(self, crtc: int, state: CrtcState | None, outputs: set[int]) -> None:
+        x, y, _, _, mode, rotation = state or CrtcState(
+            0, 0, 0, 0, 0, xcffib.randr.Rotation.Rotate_0
+        )
+        now = xcffib.CurrentTime
+        reply = self.ext.SetCrtcConfig(
+            crtc, now, now, x, y, mode, rotation, len(outputs), sorted(outputs)
+        ).reply()
+        if reply.status != xcffib.randr.SetConfig.Success:
+            logger.warning("Could not configure CRTC %s: status %s", crtc, reply.status)
 
     def enable_screen_change_notifications(self, conn):
         self.ext.SelectInput(conn.default_screen.root.wid, xcffib.randr.NotifyMask.ScreenChange)

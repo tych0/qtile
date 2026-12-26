@@ -188,7 +188,13 @@ class Core(base.Core):
         self.conn.finalize()
 
     def get_output_info(self) -> list[config.Output]:
+        if hasattr(self.conn, "randr"):
+            return self.conn.randr.plan(self._root.wid)
         return self.conn.pseudoscreens
+
+    def configure_outputs(self, moves: dict[tuple[int, int], tuple[int, int]]) -> None:
+        if hasattr(self.conn, "randr"):
+            self.conn.randr.apply(self._root.wid, moves)
 
     @property
     def wmname(self):

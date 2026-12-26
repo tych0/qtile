@@ -68,8 +68,17 @@ You will see from the example above that ``screens`` is a list of individual
 ``Screen`` objects. The order of the screens in this list should match the order
 of screens as seen by your display server.
 
+.. _screens-x11:
+
 X11
 ~~~
+
+Qtile turns on monitors when they are plugged in, and turns them off when they are
+unplugged, so you don't need a tool like ``autorandr`` for this. New monitors use their
+preferred mode, and go to the right of the others. You can use ``xrandr`` to change this:
+until it is restarted, Qtile remembers the layout for each set of connected monitors, and
+uses it when the same ones are connected again. This only happens if
+``reconfigure_screens`` is ``True``, which is the default.
 
 You can view the current order of your screens by running ``xrandr --listmonitors``.
 

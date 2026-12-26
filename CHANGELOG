@@ -1,6 +1,9 @@
 Qtile x.xx.x, released xxxx-xx-xx:
     * features
+      - x11: turn monitors on and off when they are plugged in and unplugged, and
+        remember the layout of each set of monitors
     * bugfixes
+      - x11: a monitor with a broken EDID doesn't prevent screens from being configured
       - TreeTab: clients no longer leak into the layout of other groups
 
 Qtile 0.38.0, released 2026-12-21:

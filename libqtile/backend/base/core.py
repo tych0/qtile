@@ -59,7 +59,16 @@ class Core(CommandObject, metaclass=ABCMeta):
 
     @abstractmethod
     def get_output_info(self) -> list[config.Output]:
-        """Get the output information"""
+        """
+        Get the outputs that should be in use, and their position. They may not be lit
+        until configure_outputs() is called.
+        """
+
+    def configure_outputs(self, moves: dict[tuple[int, int], tuple[int, int]]) -> None:
+        """
+        Light the outputs from the last get_output_info(). Any that it had at a position
+        in `moves` are moved to the new position.
+        """
 
     @abstractmethod
     def grab_key(self, key: config.Key | config.KeyChord) -> tuple[int, int]:
