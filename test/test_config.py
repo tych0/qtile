@@ -390,11 +390,12 @@ def test_reconfigure_screens_hides_group_of_removed_static_screen(
     manager_nospawn.start(minimal_conf_noscreen)
 
     # Unplug the first monitor. The stale Screen still compares equal to the
-    # live one (same output), so its group must be hidden by identity.
+    # live one (same output), so its group must be hidden by identity. The
+    # remaining monitor keeps its own group.
     manager_nospawn.c.eval("setattr(self.core, 'outputs', 'second')")
     manager_nospawn.c.reconfigure_screens()
 
-    assert manager_nospawn.c.eval("[g.name for g in self.groups if g.screen]") == "['1']"
+    assert manager_nospawn.c.eval("[g.name for g in self.groups if g.screen]") == "['2']"
 
 
 def test_reconfigure_screens_recovers_after_all_outputs_removed(
@@ -473,3 +474,100 @@ def test_reconfigure_screens_keeps_group_on_unconfigured_output(
         manager_nospawn.c.eval("self.windows_map[self.current_window.wid].is_visible()") == "True"
     )
     manager_nospawn.kill_window(proc)
+
+
+def _set_outputs(self) -> list[Output]:
+    # Tests set self.core.outputs to a list of (port, serial) from left to right.
+    outputs = getattr(self, "outputs", [("eDP-1", None), ("DP-1", "a")])
+    return [
+        Output(port, "make" if serial else None, None, serial, ScreenRect(i * 800, 0, 800, 600))
+        for i, (port, serial) in enumerate(outputs)
+    ]
+
+
+@pytest.fixture(params=["screens", "generate_screens"])
+def outputs_manager(request, manager_nospawn, minimal_conf_noscreen, monkeypatch):
+    minimal_conf_noscreen.groups = [config.Group(i) for i in "12345"]
+    if request.param == "screens":
+        minimal_conf_noscreen.screens = [Screen(), Screen()]
+    else:
+        minimal_conf_noscreen.generate_screens = staticmethod(
+            lambda outputs: [Screen() for _ in outputs]
+        )
+    monkeypatch.setattr(
+        f"libqtile.backend.{manager_nospawn.backend.name}.core.Core.get_output_info", _set_outputs
+    )
+    manager_nospawn.start(minimal_conf_noscreen)
+    return manager_nospawn
+
+
+def _connect(manager, *outputs):
+    """Connect the given outputs and return the group each port is showing."""
+    manager.c.eval(f"setattr(self.core, 'outputs', {list(outputs)!r})")
+    manager.c.reconfigure_screens()
+    # Every visible group must be on a screen that exists, and know about it
+    assert (
+        manager.c.eval(
+            "[s.group for s in self.screens] == "
+            "[next(g for g in self.groups if g.screen is s) for s in self.screens] "
+            "and len([g for g in self.groups if g.screen]) == len(self.screens)"
+        )
+        == "True"
+    )
+    return {s: manager.c.screen[i].group.info()["name"] for i, (s, _) in enumerate(outputs)}
+
+
+LAPTOP = ("eDP-1", None)
+
+
+def test_replugged_output_gets_its_group_back(outputs_manager):
+    manager = outputs_manager
+    manager.c.group["4"].toscreen(1)
+
+    assert _connect(manager, LAPTOP) == {"eDP-1": "1"}
+    assert _connect(manager, LAPTOP, ("DP-1", "a")) == {"eDP-1": "1", "DP-1": "4"}
+
+    # The same monitor on another port, as happens with some docks
+    assert _connect(manager, LAPTOP) == {"eDP-1": "1"}
+    assert _connect(manager, LAPTOP, ("DP-5", "a")) == {"eDP-1": "1", "DP-5": "4"}
+
+    # Another monitor has nothing to do with the first one
+    assert _connect(manager, LAPTOP) == {"eDP-1": "1"}
+    assert _connect(manager, LAPTOP, ("HDMI-1", "b")) == {"eDP-1": "1", "HDMI-1": "2"}
+
+
+def test_replugged_output_does_not_steal_visible_group(outputs_manager):
+    manager = outputs_manager
+    manager.c.group["4"].toscreen(1)
+    _connect(manager, LAPTOP)
+    manager.c.group["4"].toscreen(0)
+
+    assert _connect(manager, LAPTOP, ("DP-1", "a")) == {"eDP-1": "4", "DP-1": "1"}
+
+
+def test_groups_follow_outputs_when_order_changes(outputs_manager):
+    manager = outputs_manager
+    manager.c.group["4"].toscreen(1)
+
+    assert _connect(manager, ("DP-1", "a"), LAPTOP) == {"DP-1": "4", "eDP-1": "1"}
+
+    # A new monitor coming first must not take the group of an existing one
+    assert _connect(manager, LAPTOP) == {"eDP-1": "1"}
+    assert _connect(manager, ("HDMI-1", "b"), LAPTOP) == {"HDMI-1": "2", "eDP-1": "1"}
+
+
+def test_removing_middle_output_keeps_other_groups(outputs_manager):
+    manager = outputs_manager
+    a, b = ("DP-1", "a"), ("DP-2", "b")
+    assert _connect(manager, LAPTOP, a, b) == {"eDP-1": "1", "DP-1": "2", "DP-2": "3"}
+    assert _connect(manager, LAPTOP, b) == {"eDP-1": "1", "DP-2": "3"}
+    assert _connect(manager, LAPTOP, a, b) == {"eDP-1": "1", "DP-1": "2", "DP-2": "3"}
+
+
+def test_identical_monitors_are_told_apart_by_port(outputs_manager):
+    manager = outputs_manager
+    a, b = ("DP-1", "same"), ("DP-2", "same")
+    assert _connect(manager, a, b, LAPTOP)["DP-2"] != _connect(manager, a, b, LAPTOP)["DP-1"]
+    before = _connect(manager, a, b, LAPTOP)
+    _connect(manager, LAPTOP)
+    assert _connect(manager, a, b, LAPTOP) == before

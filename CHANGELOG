@@ -1,6 +1,9 @@
 Qtile x.xx.x, released xxxx-xx-xx:
     * features
+      - Remember which group each monitor was showing, and show it again when the
+        monitor is plugged back in
     * bugfixes
+      - Groups stay on their monitor when the order of the monitors changes
       - TreeTab: clients no longer leak into the layout of other groups
 
 Qtile 0.38.0, released 2026-12-21:

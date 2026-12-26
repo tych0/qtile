@@ -379,6 +379,12 @@ class Output:
     # underlying physical hardware is the same, the geometry doesn't matter.
     rect: ScreenRect = field(compare=False)
 
+    @property
+    def monitor(self) -> tuple[str | None, str | None, str | None] | None:
+        """Which monitor this is, whatever port it is plugged into, if known."""
+        monitor = (self.make, self.model, self.serial)
+        return monitor if any(monitor) else None
+
 
 class Screen(CommandObject):
     r"""
@@ -598,7 +604,9 @@ class Screen(CommandObject):
         if new_group is None:
             return
 
-        if new_group.screen == self:
+        # Compare by identity: when screens are reconfigured, the group can still be on
+        # a Screen which used to represent the same output.
+        if new_group.screen is self:
             return
 
         if save_prev and new_group is not self.group:

@@ -104,6 +104,8 @@ class Qtile(CommandObject):
         self.chord_stack: list[KeyChord] = []
 
         self.screens: list[Screen] = []
+        # The group each output showed last, most recent last
+        self._output_groups: list[tuple[Output, str]] = []
 
         libqtile.init(self)
         libqtile.event_loop = asyncio.new_event_loop()
@@ -389,8 +391,61 @@ class Qtile(CommandObject):
         logger.warning("Too few groups in config. Added group: %s", name)
         return self.groups_map[name]
 
-    def get_available_group(self, screen_idx: int) -> _Group | None:
+    def _remember_groups(self) -> None:
+        """Remember which group each output is showing, for when it comes back."""
+        for screen in self.screens:
+            # The placeholder Screen used when there are no outputs has no group.
+            group = getattr(screen, "group", None)
+            if group is not None:
+                # Forget any older entry, so that the most recent one is last.
+                self._output_groups = [
+                    (output, name)
+                    for output, name in self._output_groups
+                    if output != screen.output
+                ]
+                self._output_groups.append((screen.output, group.name))
+
+    def _get_previous_groups(self, outputs: list[Output]) -> list[_Group | None]:
+        """
+        Get the group that each output is showing, or was showing when it was last
+        connected. If two outputs want the same group, one that is already connected
+        wins, and the other gets None.
+        """
+        result: list[_Group | None] = [None] * len(outputs)
+
+        if all(o.port is None and o.monitor is None for o in outputs):
+            # We can't tell outputs apart (e.g. in Xephyr), so go by their order.
+            for i, screen in enumerate(self.screens[: len(outputs)]):
+                result[i] = getattr(screen, "group", None)
+            return result
+
+        def find(output: Output) -> str | None:
+            for old, name in reversed(self._output_groups):
+                if old == output:
+                    return name
+            # Docks can give the same monitor another port each time, so ignore the
+            # port, unless there are several such monitors.
+            if output.monitor and [o.monitor for o in outputs].count(output.monitor) == 1:
+                for old, name in reversed(self._output_groups):
+                    if old.monitor == output.monitor:
+                        return name
+            return None
+
+        connected = [screen.output for screen in self.screens]
+        for i in sorted(range(len(outputs)), key=lambda i: outputs[i] not in connected):
+            name = find(outputs[i])
+            group = self.groups_map.get(name) if name is not None else None
+            if group is not None and not any(group is g for g in result):
+                result[i] = group
+        return result
+
+    def get_available_group(
+        self, screen_idx: int, exclude: Sequence[_Group | None] = ()
+    ) -> _Group | None:
         for group in self.groups:
+            if any(group is g for g in exclude):
+                continue
+
             # Groups belonging to a screen or a scratchpad are not 'available'
             # to be assigned to a screen
             if group.screen or isinstance(group, ScratchPad):
@@ -449,8 +504,7 @@ class Qtile(CommandObject):
         return self.config.screens
 
     def _process_screens(self, reloading: bool = False) -> None:
-        # The placeholder Screen used when there are no outputs has no group.
-        current_groups = [getattr(s, "group", None) for s in self.screens]
+        self._remember_groups()
         output_info = self.get_output_info()
         if not output_info and self.screens:
             # All outputs are gone (e.g. lid closed with the dock unplugged). Keep
@@ -458,6 +512,7 @@ class Qtile(CommandObject):
             # no group, so anything that touches current_group would fail.
             return
         config_screens = self.get_screens_from_config(output_info)
+        previous_groups = self._get_previous_groups(output_info)
         new_screens: list[Screen] = []
 
         for i, info in enumerate(output_info):
@@ -486,13 +541,11 @@ class Qtile(CommandObject):
                 self.current_screen = scr
                 reloading = False
 
-            grp = None
-            if i < len(current_groups):
-                grp = current_groups[i]
+            grp = previous_groups[i]
             if grp is None:
                 # We need to assign a new group
                 # Get an available group or create a new one
-                grp = self.get_available_group(i)
+                grp = self.get_available_group(i, exclude=previous_groups)
                 if grp is None:
                     grp = self.add_autogen_group(i)
 
@@ -503,13 +556,15 @@ class Qtile(CommandObject):
                 != (scr.x, scr.y, scr.width, scr.height)
             ) or (i + 1 > len(self.screens))
 
-            if not hasattr(scr, "group"):
+            if not hasattr(scr, "group") or scr.group.screen is not scr:
                 # Ensure that this screen actually *has* a group, as it won't get
                 # assigned one during `__init__` because they are created in the config,
                 # where the groups also are. This lets us type `Screen.group` as
                 # `_Group` rather than `_Group | None` which would need lots of other
                 # changes to check for `None`s, and conceptually all screens should have
                 # a group anyway.
+                # If the screen was unplugged for a while, its old group may be on
+                # another screen by now, so it must not be treated as this one's.
                 scr.group = grp
 
             scr._configure(
