@@ -48,9 +48,6 @@ maxlayered_config = pytest.mark.parametrize("manager", [MaxLayeredConfig], indir
 
 
 def assert_z_stack(manager, windows):
-    if manager.backend.name != "x11":
-        # TODO: Test wayland backend when proper Z-axis is implemented there
-        return
     stack = manager.backend.get_all_windows()
     wins = [(w["name"], stack.index(w["id"])) for w in manager.c.windows()]
     wins.sort(key=lambda x: x[1])
