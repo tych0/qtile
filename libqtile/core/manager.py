@@ -553,13 +553,21 @@ class Qtile(CommandObject):
         """
         logger.info("Reconfiguring screens.")
         old_output = self.current_screen.output
+        old_rects = [(s, (s.x, s.y, s.width, s.height)) for s in self.screens]
         self._process_screens()
 
         for group in self.groups:
             if group.screen:
                 # Compare by identity: a stale Screen can still compare equal
                 # (same output) to a live one after its monitor is removed.
-                if any(group.screen is screen for screen in self.screens):
+                screen = group.screen
+                if any(screen is s for s in self.screens):
+                    rect = (screen.x, screen.y, screen.width, screen.height)
+                    if any(s is screen and old != rect for s, old in old_rects):
+                        # This has to be before layout_all(), which saves the
+                        # floating windows' offsets from the screen: they are
+                        # still where the screen used to be.
+                        group.floating_layout.to_screen(group, screen)
                     group.layout_all()
                 else:
                     group.hide()

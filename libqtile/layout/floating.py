@@ -89,7 +89,9 @@ class Floating(Layout):
 
     def to_screen(self, group, new_screen):
         """Adjust offsets of clients within current screen"""
-        for win in self.find_clients(group):
+        # Not find_clients(): a tiled window which was made fullscreen is not in
+        # self.clients, as it will go back to being tiled.
+        for win in [w for w in group.windows if w.floating]:
             if win.maximized:
                 win.maximized = True
             elif win.fullscreen:

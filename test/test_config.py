@@ -473,3 +473,68 @@ def test_reconfigure_screens_keeps_group_on_unconfigured_output(
         manager_nospawn.c.eval("self.windows_map[self.current_window.wid].is_visible()") == "True"
     )
     manager_nospawn.kill_window(proc)
+
+
+def _moving_output(self) -> list[Output]:
+    # Tests set self.core.rect to change the monitor's geometry.
+    rect = getattr(self, "rect", (0, 0, 800, 600))
+    return [Output("DP-1", None, None, None, ScreenRect(*rect))]
+
+
+def _window_geometry(manager):
+    info = manager.c.window.info()
+    return tuple(info[k] for k in ("x", "y", "width", "height"))
+
+
+@pytest.fixture
+def moving_output_manager(manager_nospawn, minimal_conf_noscreen, monkeypatch):
+    minimal_conf_noscreen.screens = [Screen()]
+    monkeypatch.setattr(
+        f"libqtile.backend.{manager_nospawn.backend.name}.core.Core.get_output_info",
+        _moving_output,
+    )
+    manager_nospawn.start(minimal_conf_noscreen)
+    manager_nospawn.test_window("one")
+    return manager_nospawn
+
+
+def test_reconfigure_screens_moves_floating_windows(moving_output_manager):
+    # e.g. a monitor is plugged in to the left of this one
+    manager = moving_output_manager
+    manager.c.window.enable_floating()
+    manager.c.window.set_position_floating(50, 60)
+    manager.c.window.set_size_floating(200, 100)
+
+    manager.c.eval("setattr(self.core, 'rect', (1280, 0, 800, 600))")
+    manager.c.reconfigure_screens()
+    assert _window_geometry(manager) == (1330, 60, 200, 100)
+
+    # and unplugged again
+    manager.c.eval("setattr(self.core, 'rect', (0, 0, 800, 600))")
+    manager.c.reconfigure_screens()
+    assert _window_geometry(manager) == (50, 60, 200, 100)
+
+
+def test_reconfigure_screens_keeps_floating_windows_on_screen(moving_output_manager):
+    manager = moving_output_manager
+    manager.c.window.enable_floating()
+    manager.c.window.set_size_floating(200, 100)
+    manager.c.window.set_position_floating(550, 450)
+
+    manager.c.eval("setattr(self.core, 'rect', (0, 0, 640, 480))")
+    manager.c.reconfigure_screens()
+    assert _window_geometry(manager) == (440, 380, 200, 100)
+
+
+@pytest.mark.parametrize("command", ["enable_fullscreen", "toggle_maximize"])
+@pytest.mark.parametrize("floating", [True, False])
+def test_reconfigure_screens_resizes_fullscreen_windows(moving_output_manager, command, floating):
+    manager = moving_output_manager
+    if floating:
+        manager.c.window.enable_floating()
+    getattr(manager.c.window, command)()
+    assert _window_geometry(manager) == (0, 0, 800, 600)
+
+    manager.c.eval("setattr(self.core, 'rect', (100, 0, 640, 480))")
+    manager.c.reconfigure_screens()
+    assert _window_geometry(manager) == (100, 0, 640, 480)
