@@ -102,6 +102,15 @@ void qw_server_finalize(struct qw_server *server) {
 #endif
 
     wl_display_destroy_clients(server->display);
+
+    // The outputs are only destroyed later, with the backend. Destroying the scene
+    // frees their nodes, so don't leave them pointers to destroy again.
+    struct qw_output *output;
+    wl_list_for_each(output, &server->outputs, link) {
+        qw_output_background_destroy(output);
+        output->fullscreen_background = NULL;
+        output->blanking_rect = NULL;
+    }
     wlr_scene_node_destroy(&server->scene->tree.node);
     qw_cursor_destroy(server->cursor);
     qw_remove_shortcut_inhibitors(server);

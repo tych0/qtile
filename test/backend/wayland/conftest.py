@@ -36,19 +36,23 @@ def wayland_environment(outputs):
 
 
 @pytest.fixture(scope="function")
-def wmanager(request, wayland_session):
+def wmanager_nospawn(request, wayland_session):
+    """Like `wmanager`, but it's up to the test to start qtile."""
+    backend = WaylandBackend(wayland_session)
+    with TestManager(backend, request.config.getoption("--debuglog")) as manager:
+        yield manager
+
+
+@pytest.fixture(scope="function")
+def wmanager(request, wmanager_nospawn):
     """
     This replicates the `manager` fixture except that the Wayland backend is hard-coded.
     We cannot parametrize the `backend_name` fixture module-wide because it gets
     parametrized by `pytest_generate_tests` in test/conftest.py and only one of these
     parametrize calls can be used.
     """
-    config = getattr(request, "param", BareConfig)
-    backend = WaylandBackend(wayland_session)
-
-    with TestManager(backend, request.config.getoption("--debuglog")) as manager:
-        manager.start(config)
-        yield manager
+    wmanager_nospawn.start(getattr(request, "param", BareConfig))
+    yield wmanager_nospawn
 
 
 class WaylandBackend(Backend):

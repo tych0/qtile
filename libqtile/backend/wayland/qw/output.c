@@ -36,13 +36,14 @@ static void qw_output_handle_destroy(struct wl_listener *listener, void *data) {
     wl_list_remove(&output->destroy.link);
     wl_list_remove(&output->link);
 
-    /* Clean up non-scene dynamic memory if present */
-    if (output->background.type == QW_BACKGROUND_WALLPAPER && output->background.wallpaper) {
-        if (output->background.wallpaper->surface) {
-            cairo_surface_destroy(output->background.wallpaper->surface);
-        }
-        free(output->background.wallpaper);
-        output->background.wallpaper = NULL;
+    // These nodes live in shared scene trees, so nothing else destroys them
+    // with the output. The wallpaper node must go before the pixels it reads.
+    qw_output_background_destroy(output);
+    if (output->fullscreen_background != NULL) {
+        wlr_scene_node_destroy(&output->fullscreen_background->node);
+    }
+    if (output->blanking_rect != NULL) {
+        wlr_scene_node_destroy(&output->blanking_rect->node);
     }
 
     /*
@@ -59,7 +60,6 @@ static void qw_output_handle_destroy(struct wl_listener *listener, void *data) {
     /* wlroots automatically destroys wlr_scene_output and attached scene nodes
      * when wlr_output is destroyed. Simply clear the pointer. */
     output->scene = NULL;
-    output->fullscreen_background = NULL;
 
     free(output);
 }

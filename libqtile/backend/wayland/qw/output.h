@@ -58,6 +58,8 @@ struct qw_output {
 
 void qw_output_arrange_layers(struct qw_output *output);
 
+void qw_output_background_destroy(struct qw_output *output);
+
 void qw_server_output_new(struct qw_server *server, struct wlr_output *wlr_output);
 
 void qw_output_toggle_fullscreen_background(struct qw_output *output, bool enabled);
