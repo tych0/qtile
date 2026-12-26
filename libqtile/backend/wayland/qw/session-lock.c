@@ -97,7 +97,7 @@ void qw_session_lock_output_change(struct qw_output *output) {
 void qw_session_lock_crashed_update_rects(struct qw_server *server) {
     struct qw_output *o;
     wl_list_for_each(o, &server->outputs, link) {
-        if (!o->wlr_output || !o->wlr_output->enabled) {
+        if (!o->wlr_output || !qw_output_in_use(o)) {
             continue;
         }
         struct wlr_scene_rect *old_rect = o->blanking_rect;

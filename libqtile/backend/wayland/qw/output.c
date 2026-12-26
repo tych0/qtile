@@ -10,6 +10,10 @@
 #include <stdlib.h>
 #include <wlr/types/wlr_ext_workspace_v1.h>
 
+bool qw_output_in_use(struct qw_output *output) {
+    return output->wlr_output->enabled || output->disabled_by_opm;
+}
+
 static void qw_output_handle_frame(struct wl_listener *listener, void *data) {
     UNUSED(data);
 
@@ -97,7 +101,7 @@ void qw_output_arrange_layer(struct qw_output *output, struct wl_list *list,
 void qw_output_arrange_layers(struct qw_output *output) {
     int i;
     struct wlr_box usable_area = output->full_area;
-    if (!output->wlr_output->enabled || output->disabled_by_opm) {
+    if (!qw_output_in_use(output)) {
         return;
     }
 

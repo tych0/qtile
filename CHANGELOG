@@ -1,6 +1,8 @@
 Qtile x.xx.x, released xxxx-xx-xx:
     * features
     * bugfixes
+      - wayland: monitors which are asleep (e.g. using wlopm) don't lose their screen when
+        other monitors change
       - TreeTab: clients no longer leak into the layout of other groups
 
 Qtile 0.38.0, released 2026-12-21:

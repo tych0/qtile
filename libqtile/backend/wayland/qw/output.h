@@ -53,8 +53,13 @@ struct qw_output {
     struct qw_output_background background;
     struct wlr_session_lock_surface_v1 *lock_surface;
     struct wlr_scene_rect *blanking_rect;
+    // Asleep, i.e. turned off using output power management. It is still in use.
     bool disabled_by_opm;
 };
+
+// Whether the output is part of the layout. Unlike wlr_output->enabled, this includes
+// outputs which are only asleep.
+bool qw_output_in_use(struct qw_output *output);
 
 void qw_output_arrange_layers(struct qw_output *output);
 

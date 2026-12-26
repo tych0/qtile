@@ -115,7 +115,7 @@ void qw_server_finalize(struct qw_server *server) {
 void qw_server_loop_output_dims(struct qw_server *server, output_dims_cb_t cb) {
     struct qw_output *o;
     wl_list_for_each(o, &server->outputs, link) {
-        if (!o->wlr_output || !o->wlr_output->enabled || o->disabled_by_opm) {
+        if (!o->wlr_output || !qw_output_in_use(o)) {
             continue;
         }
         int width, height;
@@ -231,7 +231,7 @@ static void qw_server_handle_output_layout_change(struct wl_listener *listener, 
     struct qw_output *o;
 
     wl_list_for_each(o, &server->outputs, link) {
-        if (o->wlr_output->enabled)
+        if (qw_output_in_use(o))
             continue;
         config_head = wlr_output_configuration_head_v1_create(config, o->wlr_output);
         config_head->state.enabled = 0;
@@ -239,16 +239,17 @@ static void qw_server_handle_output_layout_change(struct wl_listener *listener, 
         o->full_area = o->area = (struct wlr_box){0};
     }
     wl_list_for_each(o, &server->outputs, link) {
-        if (!o->wlr_output->enabled || o->disabled_by_opm)
+        if (!qw_output_in_use(o))
             continue;
         if (!wlr_output_layout_get(server->output_layout, o->wlr_output))
             wlr_output_layout_add_auto(server->output_layout, o->wlr_output);
     }
 
     wl_list_for_each(o, &server->outputs, link) {
-        if (!o->wlr_output->enabled || o->disabled_by_opm)
+        if (!qw_output_in_use(o))
             continue;
         config_head = wlr_output_configuration_head_v1_create(config, o->wlr_output);
+        config_head->state.enabled = true;
 
         wlr_output_layout_get_box(server->output_layout, o->wlr_output, &o->full_area);
         o->layer_area = o->full_area;
@@ -288,6 +289,21 @@ static void qw_server_handle_output_layout_change(struct wl_listener *listener, 
     }
 }
 
+// Whether the configuration changes anything but the position of an output
+static bool qw_server_output_head_changed(struct wlr_output_head_v1 *head) {
+    struct wlr_output *o = head->state.output;
+    if (head->state.mode != NULL) {
+        if (head->state.mode != o->current_mode) {
+            return true;
+        }
+    } else if (head->state.custom_mode.width != o->width ||
+               head->state.custom_mode.height != o->height ||
+               head->state.custom_mode.refresh != o->refresh) {
+        return true;
+    }
+    return head->state.transform != o->transform || head->state.scale != o->scale;
+}
+
 // Reconfigure output(s) according to the provided configuration.
 // If apply == true, commit changes, else just test the configuration.
 static void qw_server_output_manager_reconfigure(struct qw_server *server,
@@ -296,6 +312,18 @@ static void qw_server_output_manager_reconfigure(struct qw_server *server,
     bool ok = true;
     struct wlr_output_head_v1 *head;
     wl_list_for_each(head, &config->heads, link) {
+        struct qw_output *output = head->state.output->data;
+        if (output != NULL && output->disabled_by_opm && head->state.enabled &&
+            !qw_server_output_head_changed(head)) {
+            // Clients send the state of all outputs, even if they only change one of them.
+            // Don't wake up the others.
+            if (apply) {
+                wlr_output_layout_add(server->output_layout, head->state.output, head->state.x,
+                                      head->state.y);
+            }
+            continue;
+        }
+
         struct wlr_output_state state;
         wlr_output_state_init(&state);
         wlr_output_state_set_enabled(&state, head->state.enabled);
@@ -315,7 +343,16 @@ static void qw_server_output_manager_reconfigure(struct qw_server *server,
             // TODO: set_xcursor if no surface
         }
         if (apply) {
-            ok &= wlr_output_commit_state(head->state.output, &state);
+            bool committed = wlr_output_commit_state(head->state.output, &state);
+            if (committed && output != NULL && output->disabled_by_opm) {
+                // It's either awake now, or it's not in use anymore
+                output->disabled_by_opm = false;
+                if (!head->state.enabled) {
+                    // It was off already, so nobody else will notice this
+                    wlr_output_layout_remove(server->output_layout, head->state.output);
+                }
+            }
+            ok &= committed;
         } else {
             ok &= wlr_output_test_state(head->state.output, &state);
         }
