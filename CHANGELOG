@@ -2,6 +2,7 @@ Qtile x.xx.x, released xxxx-xx-xx:
     * features
     * bugfixes
       - TreeTab: clients no longer leak into the layout of other groups
+      - Spawned processes no longer inherit qtile's stdout and stderr
 
 Qtile 0.38.0, released 2026-12-21:
     !!! config breakage/changes !!!

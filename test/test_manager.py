@@ -1,4 +1,6 @@
 import logging
+import sys
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -400,6 +402,39 @@ def test_spawn(manager):
 def test_spawn_list(manager):
     # Spawn something with a pid greater than init's
     assert int(manager.c.spawn(["echo", "true"])) > 1
+
+
+@manager_config
+@pytest.mark.parametrize("group", [None, "b"])
+def test_spawn_redirects_stdio(manager, tmp_path, group):
+    """Spawned processes get a usable /dev/null as stdin, stdout and stderr."""
+    result = tmp_path / "result"
+    script = tmp_path / "stdio.py"
+    script.write_text(
+        textwrap.dedent(
+            """
+            import os
+            import sys
+
+            fds = [os.readlink(f"/proc/self/fd/{fd}") for fd in range(3)]
+            # These raise if the fds aren't writable
+            os.write(1, b"stdout")
+            os.write(2, b"stderr")
+
+            # Rename so that the test never sees a partially written file
+            with open(sys.argv[1] + ".tmp", "w") as f:
+                f.write(" ".join(fds))
+            os.rename(sys.argv[1] + ".tmp", sys.argv[1])
+            """
+        )
+    )
+
+    @Retry(ignore_exceptions=(FileNotFoundError,))
+    def read_result():
+        return result.read_text().split()
+
+    manager.c.spawn([sys.executable, str(script), str(result)], group=group)
+    assert read_result() == ["/dev/null"] * 3
 
 
 @manager_config
